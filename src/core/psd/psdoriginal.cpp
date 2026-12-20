@@ -90,8 +90,10 @@ bool publishPsd(const std::string &path, const std::vector<psd::Span> &parts, st
     std::string tmp = path + ".saving-XXXXXX";
     const int fd = g_mkstemp_full(tmp.data(), O_RDWR | O_CLOEXEC, 0666);
     if (fd < 0) { if (error) *error = "The file could not be created."; return false; }
+#if !defined(_WIN32)
     struct stat existing;
     if (::stat(path.c_str(), &existing) == 0) ::fchmod(fd, existing.st_mode & 07777);
+#endif
     std::FILE *f = ::fdopen(fd, "wb");
     bool ok = f != nullptr;
     if (f) {

@@ -3,6 +3,7 @@
 
 #pragma weak oma_doc_open
 
+// oma_mtime_seconds arrives from bridge_core.cpp (port/stattime.h).
 namespace bridge {
 
 std::string rawPathOf(const Layer &l);    // bridge_raw.inc
@@ -840,9 +841,9 @@ inline bool linkPrint(Document &d, const SmartSource &s, std::string &print) {
         return false;
     }
     Document::LinkStamp &stamp = d.linkStamp[s.id];
-    const bool settled = std::time(nullptr) - st.st_mtim.tv_sec > 2;
-    if (settled && !stamp.print.empty() && stamp.size == (long long)st.st_size && stamp.seconds == (long long)st.st_mtim.tv_sec &&
-        stamp.nanoseconds == (long long)st.st_mtim.tv_nsec) {
+    const bool settled = std::time(nullptr) - oma_mtime_seconds(&st) > 2;
+    if (settled && !stamp.print.empty() && stamp.size == (long long)st.st_size && stamp.seconds == (long long)oma_mtime_seconds(&st) &&
+        stamp.nanoseconds == (long long)oma_mtime_nanoseconds(&st)) {
         print = stamp.print;
         return true;
     }
@@ -852,7 +853,7 @@ inline bool linkPrint(Document &d, const SmartSource &s, std::string &print) {
         return false;
     }
     print = fingerprint(bytes);
-    stamp = {(long long)st.st_size, (long long)st.st_mtim.tv_sec, (long long)st.st_mtim.tv_nsec, print};
+    stamp = {(long long)st.st_size, (long long)oma_mtime_seconds(&st), (long long)oma_mtime_nanoseconds(&st), print};
     return true;
 }
 

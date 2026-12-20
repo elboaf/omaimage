@@ -6,11 +6,13 @@
 
 #include "descriptor.h"
 
+// glib first: its Windows headers define C++ templates that cannot sit inside
+// an extern "C" block (Linux tolerates the ordering, Windows does not).
+#include <glib.h>
+
 extern "C" {
 #include "omasowarp.h"
 }
-
-#include <glib.h>
 
 namespace oma::psd {
 using core::SmartPlacement;

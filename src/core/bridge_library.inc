@@ -116,7 +116,12 @@ inline bool writeExclusive(const char *path, const std::string &bytes) {
 // expected extension.
 inline bool readSnapshot(const char *path, const std::vector<std::string> &extensions, std::string *bytes) {
     struct stat info {};
-    if (!path || path[0] != '/' || std::find(extensions.begin(), extensions.end(), lowerExtension(path)) == extensions.end()) return false;
+#if defined(_WIN32)
+    const bool absolute = std::string_view(path).size() > 2 && path[1] == ':' && (path[2] == '/' || path[2] == '\\');
+#else
+    const bool absolute = path && path[0] == '/';
+#endif
+    if (!path || !absolute || std::find(extensions.begin(), extensions.end(), lowerExtension(path)) == extensions.end()) return false;
     return ::lstat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0 && readWhole(path, bytes);
 }
 

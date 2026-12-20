@@ -1,0 +1,7 @@
+# Bash scripts must keep LF endings: CRLF breaks the shebang and silently
+# corrupts comparisons (`win32=1\r` is not `1`) under MSYS2 on Windows.
+bin/** text eol=lf
+tools/dev-linker.sh text eol=lf
+tools/build-raw-decoder text eol=lf
+tools/engine-api.py text eol=lf
+*.sh text eol=lf

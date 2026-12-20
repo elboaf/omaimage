@@ -4,7 +4,11 @@
 #include <new>
 #include <atomic>
 #include <fcntl.h>
+#if defined(_WIN32)
+#include "../../port/winshim.h"
+#else
 #include <sys/mman.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
@@ -225,12 +229,26 @@ std::unique_ptr<PsdFile> PsdFile::open(const std::string &path, std::string *err
         bad(error, "too short to be a PSD file");
         return nullptr;
     }
+#if defined(_WIN32)
+    // Read-only file mapping is the Windows counterpart of mmap(PROT_READ).
+    const std::size_t mapSize = std::size_t(info.st_size);
+    HANDLE section = CreateFileMappingA((HANDLE)_get_osfhandle(fd), nullptr, PAGE_READONLY, 0, 0, nullptr);
+    void *map = section ? MapViewOfFile(section, FILE_MAP_READ, 0, 0, 0) : nullptr;
+    const bool mapped = map != nullptr;
+    if (section) CloseHandle(section);
+    ::close(fd);
+    if (!mapped) {
+        bad(error, "cannot map the file");
+        return nullptr;
+    }
+#else
     void *map = mmap(nullptr, std::size_t(info.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
     ::close(fd);
     if (map == MAP_FAILED) {
         bad(error, "cannot map the file");
         return nullptr;
     }
+#endif
     std::unique_ptr<PsdFile> file(new PsdFile);
     file->m_map = static_cast<const uint8_t *>(map);
     file->m_size = std::size_t(info.st_size);
@@ -239,7 +257,11 @@ std::unique_ptr<PsdFile> PsdFile::open(const std::string &path, std::string *err
 }
 
 PsdFile::~PsdFile() {
+#if defined(_WIN32)
+    if (m_map) UnmapViewOfFile(m_map);
+#else
     if (m_map) munmap(const_cast<uint8_t *>(m_map), m_size);
+#endif
 }
 
 int PsdFile::colourChannels() const {

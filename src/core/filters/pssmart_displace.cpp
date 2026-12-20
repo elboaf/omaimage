@@ -10,6 +10,7 @@
 #include <mutex>
 #include <sys/stat.h>
 
+#include "../port/stattime.h"
 #include "../psd/descriptor.h"
 
 namespace oma::core::filters {
@@ -160,7 +161,7 @@ MapPtr loadMap(const std::string &path) {
     };
     static std::mutex lock;
     static std::map<std::string, Entry> cache;
-    const int64_t size = st.st_size, mtime = st.st_mtim.tv_sec, mtimeNs = st.st_mtim.tv_nsec;
+    const int64_t size = st.st_size, mtime = oma_mtime_seconds(&st), mtimeNs = oma_mtime_nanoseconds(&st);
     {
         std::lock_guard<std::mutex> guard(lock);
         auto it = cache.find(path);

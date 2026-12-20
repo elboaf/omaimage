@@ -45,14 +45,16 @@ std::vector<std::string> groups(GKeyFile *file) {
     return result;
 }
 
-// Lock the directory across read/modify/rename. Locking the library inode would lose the lock
-// on the new file when GLib atomically replaces it.
+// Lock the library across read/modify/rename. A sibling lock file (not the
+// library inode) keeps working when GLib atomically replaces the file; on
+// Unix a directory fd would do, but the lock file is portable to Windows.
 bool update(const std::function<bool(GKeyFile *)> &change) {
     const auto path = libraryPath();
     auto dir = path.parent_path();
     if (dir.empty()) dir = ".";
     if (g_mkdir_with_parents(dir.c_str(), 0700)) return false;
-    const int fd = open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    const std::string lockPath = dir / ".omaimage-presets.lock";
+    const int fd = open(lockPath.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (fd < 0) return false;
     bool ok = false;
     if (flock(fd, LOCK_EX) == 0) {

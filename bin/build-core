@@ -2,8 +2,19 @@
 # Build OmaImage on its own engine (src/core) into build/core.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-source "$ROOT/tools/dev-linker.sh"
 OUT="$ROOT/build/core"
+# Windows (MSYS2): the UCRT64 tools are native Windows programs, so every path
+# handed to g++, qmake6 and cmake must be C:/-style (pwd -W). python3 resolves
+# from UCRT64; the MSYS python lacks native process support.
+win32=0
+# uname -s flips between MSYS_NT/MINGW64_NT with the MSYSTEM environment;
+# uname -o is always "Msys" under MSYS2 and "GNU/Linux" on Linux.
+uname -o | grep -qi msys && win32=1
+if [ "$win32" = 1 ]; then
+  ROOT="$(cd "$(dirname "$0")/.." && pwd -W)"
+  OUT="$(printf '%s' "$ROOT" | sed 's|/$||')/build/core"
+fi
+source "$ROOT/tools/dev-linker.sh"
 JOBS="${OMAIMAGE_BUILD_JOBS:-$(nproc)}"
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo 'build-core: OMAIMAGE_BUILD_JOBS must be a positive integer' >&2; exit 1; }
 if [ "${OMA_SANITIZE:-0}" != 0 ]; then
@@ -19,19 +30,42 @@ else
   rm -f "$OUT/engine_stubs.c.new"
 fi
 
-cmake -S "$ROOT/src/gpu" -B "$OUT/gpu" -DCMAKE_BUILD_TYPE=Release -DCMAKE_LINKER_TYPE="$oma_cmake_linker" \
-  -DVULKAN_INCLUDE_DIR=/usr/include > "$OUT/gpu-configure.log"
+if [ "$win32" = 1 ]; then
+  # libplacebo is packaged in MSYS2; only the Vulkan import library needs an
+  # explicit path (find_library does not match the MinGW dll.a naming). Paths
+  # are converted to C:/ form: cmake is a native Windows program.
+  cmake -S "$ROOT/src/gpu" -B "$OUT/gpu" -DCMAKE_BUILD_TYPE=Release -G Ninja \
+    -DVULKAN_INCLUDE_DIR="$(cygpath -m /ucrt64/include)" \
+    -DVULKAN_LIBRARY="$(cygpath -m /ucrt64/lib/libvulkan-1.dll.a)" > "$OUT/gpu-configure.log"
+else
+  cmake -S "$ROOT/src/gpu" -B "$OUT/gpu" -DCMAKE_BUILD_TYPE=Release -DCMAKE_LINKER_TYPE="$oma_cmake_linker" \
+    -DVULKAN_INCLUDE_DIR=/usr/include > "$OUT/gpu-configure.log"
+fi
 cmake --build "$OUT/gpu" -j"$JOBS" > "$OUT/gpu-build.log"
 
 # The engine: C++20, compiled apart from the interface. Linked as objects because
 # the generated stubs are weak and would otherwise satisfy the linker first.
 mkdir -p "$OUT/engine"
+# Windows: every engine unit receives the portability shim before its first
+# line, which fills MinGW's POSIX gaps (fsync/flock/pwrite/st_mtim access).
+if [ "$win32" = 1 ]; then
+  SHIM_FLAG="-include $ROOT/src/port/winshim.h"
+else
+  SHIM_FLAG=""
+fi
 # Text: Pango over HarfBuzz, FreeType and fontconfig (the old engine's measured text code is C).
 TEXT_CFLAGS="$(pkg-config --cflags glib-2.0 pangocairo pangoft2 harfbuzz freetype2 fontconfig) $(pkg-config --cflags opencv5 2>/dev/null || pkg-config --cflags opencv4)"
 # An object is compiled again when its source or anything it includes is newer (the compiler's own
 # dependency list); new flags or a new compiler start from nothing. Its old object goes first.
-CXXFLAGS_ENGINE="-std=c++20 -O2 -g -Wall -Wextra -Wno-comment -Wno-unused-parameter -pthread -fPIC -I$ROOT $TEXT_CFLAGS"
+CXXFLAGS_ENGINE="-std=gnu++20 -O2 -g -Wall -Wextra -Wno-comment -Wno-unused-parameter -pthread -fPIC -I$ROOT $SHIM_FLAG $TEXT_CFLAGS"
 CFLAGS_ENGINE="-std=gnu11 -O2 -g -Wall -pthread -fPIC $TEXT_CFLAGS"
+# The C shim exposes plain C declarations only (gcc rejects a C++-linkage
+# header forced into a .c unit).
+if [ "$win32" = 1 ]; then
+  SHIM_C="-include $ROOT/src/port/winshim_c.h"
+else
+  SHIM_C=""
+fi
 STAMP="$(g++ --version | head -1) | $CXXFLAGS_ENGINE | $CFLAGS_ENGINE"
 if [ "$(cat "$OUT/engine/flags" 2>/dev/null)" != "$STAMP" ]; then rm -f "$OUT"/engine/*.o "$OUT"/engine/*.d; printf '%s' "$STAMP" > "$OUT/engine/flags"; fi
 fresh() {
@@ -48,8 +82,8 @@ for source in "$ROOT"/src/core/*.cpp "$ROOT"/src/core/psd/*.cpp "$ROOT"/src/core
   fresh "$object" && continue
   rm -f "$object" "${object%.o}.d"
   case "$source" in
-    *.c) gcc $CFLAGS_ENGINE -MMD -MF "${object%.o}.d" -c "$source" -o "$object" & ;;
-    *) g++ $CXXFLAGS_ENGINE -MMD -MF "${object%.o}.d" -c "$source" -o "$object" & ;;
+    *.c) gcc $CFLAGS_ENGINE $SHIM_C "$source" -MMD -MF "${object%.o}.d" -c -o "$object" & ;;
+    *) g++ $CXXFLAGS_ENGINE "$source" -MMD -MF "${object%.o}.d" -c -o "$object" & ;;
   esac
   compiles+=($!)
   # Keep the engine compile queue within the same job limit as CMake/qmake.
@@ -73,7 +107,12 @@ qmake6 "$ROOT/src/core/omaimage-core.pro" "RAW_SOURCE=$RAW_SOURCE" "${oma_qmake_
 # A running app can still have the old module mapped while another instance starts.
 # qmake checks the normal target's dependencies; its link command writes to TARGET.
 staging=$(mktemp -d "$OUT/.publish-XXXXXX")
-trap 'rm -f "$staging/omaimage" "$staging/omaimage-colour-gpu.so"; rmdir "$staging"' EXIT
+if [ "$win32" = 1 ]; then
+  app=omaimage.exe; gpu=omaimage-colour-gpu.dll; gpu_src="$OUT/gpu/omaimage-colour-gpu.dll"
+else
+  app=omaimage; gpu=omaimage-colour-gpu.so; gpu_src="$OUT/gpu/omaimage-colour-gpu.so"
+fi
+trap "rm -f '$staging/$app' '$staging/$gpu'; rmdir '$staging'" EXIT
 # qmake changes LFLAGS when switching between development and packaging.
 # The generated target only depends on objects, so force just the final
 # link when the flags differ from the last successfully published binary.
@@ -82,17 +121,17 @@ relink=()
 if [[ "$(cat .omaimage-link-flags 2>/dev/null || :)" != "$link_flags" ]]; then
   relink=(--eval='.PHONY: omaimage')
 fi
-make -j"$JOBS" "${relink[@]}" TARGET="$staging/omaimage"
-if ! cmp -s "$OUT/gpu/omaimage-colour-gpu.so" "$OUT/omaimage-colour-gpu.so"; then
-  install -m755 "$OUT/gpu/omaimage-colour-gpu.so" "$staging/omaimage-colour-gpu.so"
-  mv -f "$staging/omaimage-colour-gpu.so" "$OUT/omaimage-colour-gpu.so"
+make -j"$JOBS" "${relink[@]}" TARGET="$staging/$app"
+if [ -f "$gpu_src" ] && ! cmp -s "$gpu_src" "$OUT/$gpu"; then
+  install -m755 "$gpu_src" "$staging/$gpu"
+  mv -f "$staging/$gpu" "$OUT/$gpu"
 fi
-if [ -f "$staging/omaimage" ]; then
-  mv -f "$staging/omaimage" "$OUT/omaimage"
+if [ -f "$staging/$app" ]; then
+  mv -f "$staging/$app" "$OUT/$app"
   printf '%s\n' "$link_flags" > .omaimage-link-flags
 fi
 # Every engine object must be older than the binary.
 for object in "$OUT"/engine/*.o; do
-  [ "$OUT/omaimage" -nt "$object" ] || { echo "build-core: $object is newer than the binary" >&2; exit 1; }
+  [ "$OUT/$app" -nt "$object" ] || { echo "build-core: $object is newer than the binary" >&2; exit 1; }
 done
-echo "built $OUT/omaimage"
+echo "built $OUT/$app"

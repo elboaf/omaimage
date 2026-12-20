@@ -22,6 +22,7 @@ extern "C" {
 #include <jpeglib.h>
 }
 #include <sys/stat.h>
+#include "../port/stattime.h"
 #include <QTemporaryFile>
 
 #include <lcms2.h>
@@ -352,7 +353,7 @@ int oma_doc_open(const char *path) {
     char before[128] = "";
     if (stat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0)
         std::snprintf(before, sizeof before, "%llu:%lld:%lld.%09ld", (unsigned long long)info.st_ino, (long long)info.st_size,
-                      (long long)info.st_mtim.tv_sec, (long)info.st_mtim.tv_nsec);
+                      (long long)oma_mtime_seconds(&info), (long)oma_mtime_nanoseconds(&info));
     const std::string input = omaColourInputName();
     const std::string name = std::string(path).substr(std::string(path).rfind('/') == std::string::npos ? 0 : std::string(path).rfind('/') + 1);
     // The editor keeps its scope open through the first canvas draw.

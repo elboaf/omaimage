@@ -9,8 +9,18 @@ CONFIG -= app_bundle
 PKGCONFIG += OpenColorIO OpenEXR lensfun lcms2 libtiff-4 libjxl zlib pangocairo pangoft2 harfbuzz freetype2 fontconfig
 isEmpty(RAW_SOURCE):error("Run bin/build to prepare the RAW decoder")
 INCLUDEPATH += $$RAW_SOURCE
-LIBS += $$OUT_PWD/raw/libraw_r-omaimage.so.25
-QMAKE_RPATHDIR += raw
+win32 {
+    # The private LibRaw build is static on Windows (see tools/build-raw-decoder);
+    # its OpenMP dependency joins the application link.
+    LIBS += $$OUT_PWD/raw/libraw_r.a -lole32 -lws2_32 -ladvapi32
+    QMAKE_LFLAGS += -fopenmp
+    SOURCES += $$ROOT/src/port/winshim.cpp
+    # No mold, no rpath, no Unix process flags: nothing to unset here, the
+    # Unix-only variables simply stay empty on this scope.
+} else {
+    LIBS += $$OUT_PWD/raw/libraw_r-omaimage.so.25
+    QMAKE_RPATHDIR += raw
+}
 
 ROOT = $$clean_path($$PWD/../..)
 packagesExist(libplacebo):qtConfig(vulkan) {
@@ -52,6 +62,9 @@ SOURCES += $$PWD/qt/imageopen.cpp $$PWD/qt/metadata.cpp $$PWD/qt/exropen.cpp $$P
 LIBS += $$OUT_PWD/gpu/libomaimage-presentation.a
 ENGINE_OBJECTS = $$files($$OUT_PWD/engine/*.o)
 LIBS += $$ENGINE_OBJECTS -lz -ljpeg
+# System libraries the engine's own code uses on either platform (win32 adds
+# them after LibRaw; see the win32 scope above).
+win32: LIBS += -lwinmm -luser32 -lkernel32 -lgdi32 -lwinspool -lcomdlg32
 packagesExist(opencv5) {
     LIBS += -lopencv_features -lopencv_geometry
 } else {

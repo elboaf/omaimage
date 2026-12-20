@@ -15,19 +15,34 @@ work="$root/build/libraw/${key:0:16}"
 out="$root/build/core/raw"
 mkdir -p "$work/build" "$out"
 cd "$work/build"
+# Windows: build static. Upstream's shared-DLL support on MinGW needs export
+# patches we do not carry, and the library is private to this build anyway.
+if uname -o | grep -qi msys; then
+    shared=--disable-shared; static_on=--enable-static; library=libraw_r.a
+else
+    shared=--enable-shared; static_on=; library=libraw_r-omaimage.so.25
+fi
 if [[ ! -f Makefile ]]; then
     mkdir -p ../src
     tar -xzf "$source_tar" --strip-components=1 -C ../src
     CPPFLAGS=-DUSE_X3FTOOLS CFLAGS='-O2 -pipe -fPIC' CXXFLAGS='-O2 -pipe -fPIC' \
-        LDFLAGS="${oma_link_flags[*]}" ../src/configure --disable-static --enable-shared \
+        LDFLAGS="${oma_link_flags[*]}" ../src/configure "$shared" "$static_on" \
         --disable-examples --enable-openmp --enable-lcms >configure.log
 fi
-make -j"$1" lib/libraw_r.la \
-    'lib_libraw_r_la_LDFLAGS=-no-undefined -version-info 25:0:0 -release omaimage' >build.log
-library=libraw_r-omaimage.so.25
+if [[ $library == *.a ]]; then
+    make -j"$1" lib/libraw_r.la >build.log
+else
+    make -j"$1" lib/libraw_r.la \
+        'lib_libraw_r_la_LDFLAGS=-no-undefined -version-info 25:0:0 -release omaimage' >build.log
+fi
 if ! cmp -s "lib/.libs/$library" "$out/$library"; then
     temp=$(mktemp "$out/.raw-XXXXXXXX")
     install -m755 "lib/.libs/$library" "$temp"
     mv -f "$temp" "$out/$library"
 fi
-printf '%s\n' "$work/src"
+if uname -o | grep -qi msys; then
+    # Native qmake consumes this path: hand it a Windows form.
+    printf '%s\n' "$(cd "$work/src" && pwd -W)"
+else
+    printf '%s\n' "$work/src"
+fi

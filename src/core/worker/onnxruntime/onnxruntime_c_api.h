@@ -87,7 +87,12 @@ extern "C" {
 #else
 #define ORT_EXPORT
 #endif
+#if defined(__MINGW32__)
+// MinGW's headers do not define the legacy _stdcall spelling.
+#define ORT_API_CALL __stdcall
+#else
 #define ORT_API_CALL _stdcall
+#endif
 #define ORT_MUST_USE_RESULT
 #define ORTCHAR_T wchar_t
 #else

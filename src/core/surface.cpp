@@ -36,11 +36,17 @@ static constexpr std::size_t kTileBytes = kTileSamples * sizeof(float);
 // even if Preferences removes that volume while the document is open.
 struct TileSwapFile {
     std::string folder;
+    // Set when the platform cannot unlink an open file: the name is removed
+    // when this volume closes instead (Windows).
+    std::string linked;
     int fd = -1;
     long long slots = 0;
     std::vector<long long> freeSlots;
     explicit TileSwapFile(std::string path) : folder(std::move(path)) {}
-    ~TileSwapFile() { if (fd >= 0) close(fd); }
+    ~TileSwapFile() {
+        if (fd >= 0) close(fd);
+        if (!linked.empty()) unlink(linked.c_str());
+    }
 
     long long write(const float *samples) {
         if (fd < 0) {
@@ -49,7 +55,13 @@ struct TileSwapFile {
                 std::string name = folder + "/omaimage-tiles-XXXXXX";
                 fd = mkostemp(name.data(), O_CLOEXEC);
                 if (fd < 0) return -1;
+#if defined(_WIN32)
+                // Windows cannot delete an open file: keep the name and
+                // remove it when this volume closes.
+                linked = name;
+#else
                 if (unlink(name.c_str())) { close(fd); fd = -1; return -1; }
+#endif
             }
         }
         const long long slot = freeSlots.empty() ? slots : freeSlots.back();
@@ -120,7 +132,12 @@ struct TileStore {
         if (tiles.empty()) return false;
         if (files.empty()) {
             const char *tmp = getenv("TMPDIR");
+#if defined(_WIN32)
+            const char *fallback = getenv("TEMP");
+            configure({tmp && *tmp ? tmp : fallback && *fallback ? fallback : "C:/Windows/Temp"});
+#else
             configure({tmp && *tmp ? tmp : "/tmp"});
+#endif
         }
         for (std::size_t tried = 0; tried < tiles.size() * 2; ++tried) {
             if (hand >= tiles.size()) hand = 0;

@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include "../port/stattime.h"
 #include <unistd.h>
 #ifdef __GLIBC__
 #include <malloc.h>
@@ -240,9 +241,16 @@ inline int parentOf(const DocumentState &state, int id) {
     return parent;
 }
 
+// Physical memory of this computer; a cgroup limit applies on Linux only.
+#if defined(_WIN32)
+#include "../port/winshim.h"
+inline std::size_t physicalMemoryBytes() { return std::size_t(oma_physical_pages()) * std::size_t(oma_page_size()); }
+#else
 inline std::size_t physicalMemoryBytes() { return std::size_t(sysconf(_SC_PHYS_PAGES)) * std::size_t(sysconf(_SC_PAGE_SIZE)); }
+#endif
 
 // The tightest memory limit on this process's cgroup or its ancestors; 0 when there is none.
+#if !defined(_WIN32)
 inline std::size_t cgroupMemoryLimit() {
     std::size_t bytes = 0;
     std::ifstream cgroup("/proc/self/cgroup");
@@ -262,11 +270,16 @@ inline std::size_t cgroupMemoryLimit() {
     }
     return bytes;
 }
+#endif // !defined(_WIN32)
 
 // Physical memory, or this process's cgroup limit when that is lower.
 inline std::size_t usableMemoryBytes() {
+#if !defined(_WIN32)
     const std::size_t limit = cgroupMemoryLimit();
     return limit ? std::min(physicalMemoryBytes(), limit) : physicalMemoryBytes();
+#else
+    return physicalMemoryBytes();
+#endif
 }
 
 // A third of what is available: pixels, the composite and undo share this budget.
@@ -733,7 +746,7 @@ std::string fileIdentity(const char *path) {
     if (!path || stat(path, &info) || !S_ISREG(info.st_mode) || info.st_size <= 0) return {};
     char text[128];
     std::snprintf(text, sizeof text, "%llu:%lld:%lld.%09ld", (unsigned long long)info.st_ino, (long long)info.st_size,
-                  (long long)info.st_mtim.tv_sec, (long)info.st_mtim.tv_nsec);
+                  (long long)oma_mtime_seconds(&info), (long)oma_mtime_nanoseconds(&info));
     return text;
 }
 #endif

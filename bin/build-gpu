@@ -4,8 +4,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/tools/dev-linker.sh"
 OUT="$ROOT/build"
 choice="${OMAIMAGE_GPU:-auto}"
-headers="${OMAIMAGE_VULKAN_INCLUDE:-$OUT/deps/vulkan/usr/include}"
-if [ ! -f "$headers/vulkan/vulkan.h" ]; then headers=/usr/include; fi
+if uname -o | grep -qi msys; then
+  headers="${OMAIMAGE_VULKAN_INCLUDE:-/ucrt64/include}"
+else
+  headers="${OMAIMAGE_VULKAN_INCLUDE:-$OUT/deps/vulkan/usr/include}"
+  if [ ! -f "$headers/vulkan/vulkan.h" ]; then headers=/usr/include; fi
+fi
 available=0
 if pkg-config --exists 'libplacebo >= 7' && [ -f "$headers/vulkan/vulkan.h" ]; then available=1; fi
 vulkan=ON
@@ -13,7 +17,8 @@ if [ "$choice" = off ] || { [ "$choice" = auto ] && [ "$available" = 0 ]; }; the
   vulkan=OFF
   python3 - "$OUT" <<'PY'
 import pathlib, sys
-for name in ('omaimage-colour-gpu.so','omaimage-gpu-probe'):
+for name in ('omaimage-colour-gpu.so', 'omaimage-colour-gpu.dll',
+             'omaimage-gpu-probe', 'omaimage-gpu-probe.exe'):
     (pathlib.Path(sys.argv[1])/name).unlink(missing_ok=True)
 PY
   echo 'Compute module omitted; CPU processing remains available. Qt selects the interface backend separately.'
@@ -25,5 +30,6 @@ cmake -S "$ROOT/src/gpu" -B "$OUT/gpu" -DCMAKE_BUILD_TYPE=Release -DCMAKE_LINKER
 cmake --build "$OUT/gpu" -j2
 cp "$OUT/gpu/libomaimage-presentation.a" "$OUT/libomaimage-presentation.a"
 if [ "$vulkan" = OFF ]; then exit 0; fi
-cp "$OUT/gpu/omaimage-colour-gpu.so" "$OUT/omaimage-colour-gpu.so.new"
-mv -f "$OUT/omaimage-colour-gpu.so.new" "$OUT/omaimage-colour-gpu.so"
+if uname -o | grep -qi msys; then module=omaimage-colour-gpu.dll; else module=omaimage-colour-gpu.so; fi
+cp "$OUT/gpu/$module" "$OUT/$module.new"
+mv -f "$OUT/$module.new" "$OUT/$module"

@@ -102,7 +102,14 @@ inline bool developedContents(const std::vector<float> &rgba, int width, int hei
     layer->pixels = Surface(width, height);
     layer->pixels.write({0, 0, width, height}, rgba.data());
     st.layers.push_back(std::move(layer));
+#if defined(_WIN32)
+    // A writable temp directory without a hard-coded path.
+    const char *temp = getenv("TEMP");
+    std::string nameBuffer = std::string(temp && *temp ? temp : ".") + "/oma-raw-XXXXXX";
+    char *name = nameBuffer.data();
+#else
     char name[] = "/tmp/oma-raw-XXXXXX";
+#endif
     const int fd = mkstemp(name);
     if (fd < 0) return false;
     close(fd);
