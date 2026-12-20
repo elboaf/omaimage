@@ -83,7 +83,8 @@ $Packages = @(
     'mingw-w64-ucrt-x86_64-pango', 'mingw-w64-ucrt-x86_64-harfbuzz',
     'mingw-w64-ucrt-x86_64-freetype', 'mingw-w64-ucrt-x86_64-fontconfig',
     'mingw-w64-ucrt-x86_64-glib2', 'mingw-w64-ucrt-x86_64-vulkan-headers',
-    'mingw-w64-ucrt-x86_64-vulkan-loader', 'mingw-w64-ucrt-x86_64-python'
+    'mingw-w64-ucrt-x86_64-vulkan-loader', 'mingw-w64-ucrt-x86_64-python',
+    'mingw-w64-ucrt-x86_64-clang'
 ) -join ' '
 
 if (-not $SkipPackages) {
