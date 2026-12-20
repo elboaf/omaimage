@@ -28,7 +28,7 @@ if (-not $SkipQt) {
     $deployLog = Join-Path $env:TEMP 'omaimage-windeployqt.log'
     & (Join-Path $Ucrt64Bin 'windeployqt6.exe') (Join-Path $Out 'omaimage.exe') `
         --no-compiler-runtime --no-translations --no-system-d3d-compiler `
-        --qml-deploy-dir (Join-Path $Out 'qml') *> $deployLog
+        --qmldir (Join-Path $RepoRoot 'src\qml') *> $deployLog
     if ($LASTEXITCODE -ne 0) { Get-Content $deployLog -Tail 8 | Write-Host; throw 'windeployqt failed' }
 }
 
