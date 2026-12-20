@@ -39,7 +39,20 @@ if (-not (Test-Path $Bash)) {
     if (-not (Test-Path $sfx)) {
         Invoke-WebRequest 'https://repo.msys2.org/distrib/msys2-x86_64-latest.sfx.exe' -OutFile $sfx
     }
-    & $sfx -y -o$($Msys2Root | Split-Path -Parent) | Out-Null
+    # The 7-Zip SFX extracts with -y -o<dir>; without 7-Zip available, fall
+    # back to the tar.xz base archive (tar.exe ships with Windows 10+).
+    $parent = $Msys2Root | Split-Path -Parent
+    $sfxProc = Start-Process -FilePath $sfx -ArgumentList "-y","-o$parent" -Wait -PassThru
+    if (-not (Test-Path $Bash)) {
+        Write-Host '   SFX extraction failed; using the tar.xz base archive'
+        $xz = Join-Path $env:TEMP 'msys2-base.tar.xz'
+        if (-not (Test-Path $xz)) {
+            Invoke-WebRequest 'https://repo.msys2.org/distrib/x86_64/msys2-base-x86_64-latest.tar.xz' -OutFile $xz
+        }
+        New-Item -ItemType Directory -Force -Path $Msys2Root | Out-Null
+        tar -xf $xz -C $Msys2Root
+        if ($LASTEXITCODE -ne 0) { throw "tar extraction failed (exit $LASTEXITCODE)" }
+    }
     if (-not (Test-Path $Bash)) { throw 'MSYS2 extraction failed' }
     # First boot: keyring, then a full base update.
     Invoke-Msys 'pacman-key --init; pacman-key --populate msys2' 600
