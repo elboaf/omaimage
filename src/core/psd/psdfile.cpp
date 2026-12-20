@@ -614,7 +614,11 @@ std::atomic<std::size_t> g_planeMemory{0};
 }
 std::size_t planeMemoryLimit() {
     if (const std::size_t set = g_planeMemory.load(std::memory_order_relaxed)) return set;
+#if defined(_WIN32)
+    const long long pages = oma_physical_pages(), size = oma_page_size();
+#else
     const long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGE_SIZE);
+#endif
     return pages > 0 && size > 0 ? std::size_t(pages) / 4 * std::size_t(size) : std::size_t(1) << 32;
 }
 void setPlaneMemoryLimit(std::size_t bytes) { g_planeMemory.store(bytes, std::memory_order_relaxed); }

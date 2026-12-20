@@ -91,7 +91,7 @@ inline bool writeAtomically(const fs::path &target, const std::string &bytes) {
     ok = ok && ::fsync(fd) == 0;
     ok = ::close(fd) == 0 && ok;
     ok = ok && ::chmod(name.data(), 0644) == 0;
-    ok = ok && std::rename(name.data(), target.c_str()) == 0;
+    ok = ok && std::rename(name.data(), target.string().c_str()) == 0;
     if (!ok) ::unlink(name.data());
     return ok;
 }

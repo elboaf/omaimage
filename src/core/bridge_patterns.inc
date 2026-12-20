@@ -35,7 +35,7 @@ struct Traits<Pattern> {
         }
         if (!imageExtension(ext) || !oma_core_decode_srgb8) return {};
         int w = 0, h = 0;
-        unsigned char *rgba = oma_core_decode_srgb8(path.c_str(), &w, &h);
+        unsigned char *rgba = oma_core_decode_srgb8(path.string().c_str(), &w, &h);
         if (!rgba) return {};
         p.name = path.stem().string();
         p.width = w;

@@ -30,7 +30,16 @@ class OnnxModel {
     }
     Handle<OrtSession> load(const std::string &name, const OrtSessionOptions *config = nullptr) {
         OrtSession *session = nullptr;
+#if defined(_WIN32)
+        // The Windows ORT API takes wide paths.
+        const std::string path = directory + name;
+        const int wide = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+        std::wstring wpath(wide > 0 ? wide - 1 : 0, L'\0');
+        if (wide > 1) MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), wide);
+        check(api.CreateSession(env.get(), wpath.c_str(), config ? config : options.get(), &session));
+#else
         check(api.CreateSession(env.get(), (directory + name).c_str(), config ? config : options.get(), &session));
+#endif
         return {session, api.ReleaseSession};
     }
     Value tensor(float *data, std::initializer_list<int64_t> shape) {
@@ -82,8 +91,19 @@ class OnnxModel {
 
     // Dawn picks the Vulkan adapter. Callers check results against CPU on first use.
     Handle<OrtSessionOptions> vulkan() {
+#if defined(_WIN32)
+        // The plugin EP ships as a DLL on Windows, and the API takes wide paths.
+        const char *plugin = "onnxruntime_providers_webgpu.dll";
+        const std::string pluginPath = directory + plugin;
+        const int wide = MultiByteToWideChar(CP_UTF8, 0, pluginPath.c_str(), -1, nullptr, 0);
+        std::wstring widePlugin(wide > 0 ? wide - 1 : 0, L'\0');
+        if (wide > 1) MultiByteToWideChar(CP_UTF8, 0, pluginPath.c_str(), -1, widePlugin.data(), wide);
+        check(api.RegisterExecutionProviderLibrary(env.get(), "webgpu", widePlugin.c_str()));
+#else
+        const char *plugin = "libonnxruntime_providers_webgpu.so";
         check(api.RegisterExecutionProviderLibrary(env.get(), "webgpu",
-              (directory + "libonnxruntime_providers_webgpu.so").c_str()));
+              (directory + plugin).c_str()));
+#endif
         const OrtEpDevice *const *devices = nullptr;
         size_t count = 0;
         check(api.GetEpDevices(env.get(), &devices, &count));

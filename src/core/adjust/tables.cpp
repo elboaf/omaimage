@@ -11,6 +11,17 @@
 #include "../psd/descriptor.h"
 #include "adjust.h"
 
+// The blob is plain data; on PE/COFF .hidden and .previous do not exist, so
+// the section is switched with the assembler's portable form.
+#if defined(_WIN32)
+__asm__(".section .rdata,\"dr\"\n"
+        ".global oma_core_vibrance_blob\n"
+        ".global oma_core_vibrance_blob_end\n"
+        "oma_core_vibrance_blob:\n"
+        ".incbin \"src/core/adjust/vibrance.bin\"\n"
+        "oma_core_vibrance_blob_end:\n"
+        ".section .text\n");
+#else
 __asm__(".section .rodata\n"
         ".global oma_core_vibrance_blob\n.hidden oma_core_vibrance_blob\n"
         ".global oma_core_vibrance_blob_end\n.hidden oma_core_vibrance_blob_end\n"
@@ -18,6 +29,7 @@ __asm__(".section .rodata\n"
         ".incbin \"src/core/adjust/vibrance.bin\"\n"
         "oma_core_vibrance_blob_end:\n"
         ".previous\n");
+#endif
 extern "C" const uint8_t oma_core_vibrance_blob[], oma_core_vibrance_blob_end[];
 
 namespace oma::core::adjust {
@@ -38,7 +50,7 @@ inline void sampleCube(const float *t, int n, const float in[3], float out[3]) {
         d[c] = f - float(low[c]);
     }
     const auto at = [&](int r, int g, int b) { return t + (std::size_t(b) * n * n + std::size_t(g) * n + r) * 3; };
-    const float *origin = at(low[0], low[1], low[2]), *far = at(high[0], high[1], high[2]);
+    const float *origin = at(low[0], low[1], low[2]), *beyond = at(high[0], high[1], high[2]);
     const float r = d[0], g = d[1], b = d[2];
     const float *p1, *p2;
     float w0, w1, w2, w3;
@@ -51,7 +63,7 @@ inline void sampleCube(const float *t, int n, const float in[3], float out[3]) {
         else if (b > r) { p1 = at(low[0], high[1], low[2]); p2 = at(low[0], high[1], high[2]); w0 = 1 - g; w1 = g - b; w2 = b - r; w3 = r; }
         else { p1 = at(low[0], high[1], low[2]); p2 = at(high[0], high[1], low[2]); w0 = 1 - g; w1 = g - r; w2 = r - b; w3 = b; }
     }
-    for (int c = 0; c < 3; ++c) out[c] = w0 * origin[c] + w1 * p1[c] + w2 * p2[c] + w3 * far[c];
+    for (int c = 0; c < 3; ++c) out[c] = w0 * origin[c] + w1 * p1[c] + w2 * p2[c] + w3 * beyond[c];
 }
 
 }  // namespace

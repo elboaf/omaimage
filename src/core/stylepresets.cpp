@@ -28,7 +28,7 @@ std::filesystem::path libraryPath() {
 KeyFile readFile(const std::filesystem::path &path) {
     KeyFile file(g_key_file_new(), g_key_file_free);
     GError *error = nullptr;
-    if (!g_key_file_load_from_file(file.get(), path.c_str(), G_KEY_FILE_KEEP_COMMENTS, &error)) {
+    if (!g_key_file_load_from_file(file.get(), path.string().c_str(), G_KEY_FILE_KEEP_COMMENTS, &error)) {
         if (!g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT)) file.reset();
         g_clear_error(&error);
     }
@@ -52,8 +52,8 @@ bool update(const std::function<bool(GKeyFile *)> &change) {
     const auto path = libraryPath();
     auto dir = path.parent_path();
     if (dir.empty()) dir = ".";
-    if (g_mkdir_with_parents(dir.c_str(), 0700)) return false;
-    const std::string lockPath = dir / ".omaimage-presets.lock";
+    if (g_mkdir_with_parents(dir.string().c_str(), 0700)) return false;
+    const std::string lockPath = (dir / ".omaimage-presets.lock").string();
     const int fd = open(lockPath.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (fd < 0) return false;
     bool ok = false;
@@ -62,7 +62,7 @@ bool update(const std::function<bool(GKeyFile *)> &change) {
         if (file && change(file.get())) {
             gsize length = 0;
             gchar *data = g_key_file_to_data(file.get(), &length, nullptr);
-            ok = data && g_file_set_contents_full(path.c_str(), data, length, G_FILE_SET_CONTENTS_CONSISTENT, 0600, nullptr);
+            ok = data && g_file_set_contents_full(path.string().c_str(), data, length, G_FILE_SET_CONTENTS_CONSISTENT, 0600, nullptr);
             g_free(data);
         }
     }

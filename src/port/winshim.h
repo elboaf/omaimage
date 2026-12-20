@@ -4,10 +4,13 @@
 // semantics had to change. Nothing here depends on Qt.
 #pragma once
 
-#ifndef _WIN32
-// Unix: the POSIX calls are the implementation; this header is inert.
-#else
-
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <tlhelp32.h>
 #include <io.h>
@@ -41,6 +44,15 @@ extern "C" {
 int fsync(int fd);
 
 // Whole-file advisory locks with POSIX blocking semantics.
+#ifndef LOCK_SH
+#define LOCK_SH 1
+#endif
+#ifndef LOCK_EX
+#define LOCK_EX 2
+#endif
+#ifndef LOCK_UN
+#define LOCK_UN 8
+#endif
 #ifndef LOCK_NB
 #define LOCK_NB 4
 #endif
@@ -49,6 +61,10 @@ int flock(int fd, int operation);
 // Byte-search needle in haystack (the GNU memmem extension).
 void *memmem(const void *haystack, size_t haystackLength, const void *needle,
              size_t needleLength);
+
+// stat() that does not follow symlinks is not distinct on Windows; the
+// identity still comes from the file itself.
+int lstat(const char *path, struct stat *out);
 
 // Positioned I/O on CRT descriptors.
 ssize_t pwrite(int fd, const void *buffer, size_t length, off_t offset);

@@ -908,7 +908,7 @@ bool writePsd(const DocumentState &live, const std::string &path, const PsdWrite
         resource(1069, "", selection.bytes);
         // Every extra channel has an entry in each, the transparency first, as The reference writer writes them.
         if (transparent || saved) {
-            Out pascal, unicode, display, identifiers;
+            Out pascalString, unicode, display, identifiers;
             display.u32(1);
             uint32_t nextIdentifier = 2;
             for (std::size_t i = 0; i < saved; ++i) nextIdentifier = std::max(nextIdentifier, state.channels[i]->psdIdentifier);
@@ -918,8 +918,8 @@ bool writePsd(const DocumentState &live, const std::string &path, const PsdWrite
                 std::string latin;
                 for (char c : name) latin += (uint8_t(c) < 0x80) ? c : '?';
                 latin = latin.substr(0, 255);
-                pascal.u8(uint32_t(latin.size()));
-                pascal.append(reinterpret_cast<const uint8_t *>(latin.data()), latin.size());
+                pascalString.u8(uint32_t(latin.size()));
+                pascalString.append(reinterpret_cast<const uint8_t *>(latin.data()), latin.size());
                 unicode.append(unicodeName(name, true));
                 display.u16(space);
                 for (int k = 0; k < 4; ++k) display.u16(colour[k]);
@@ -938,7 +938,7 @@ bool writePsd(const DocumentState &live, const std::string &path, const PsdWrite
                 // A live Quick Mask is kept as the channel PSD shows it as.
                 describe(state.quickMask && i == 0 ? std::string("Quick Mask") : c.name, c.colourSpace, c.colour, c.opacity, c.kind, identifier);
             }
-            resource(1006, "", pascal.bytes);
+            resource(1006, "", pascalString.bytes);
             resource(1045, "", unicode.bytes);
             resource(1053, "", identifiers.bytes);
             resource(1077, "", display.bytes);
@@ -1190,10 +1190,10 @@ bool writePsd(const DocumentState &live, const std::string &path, const PsdWrite
         extra.u32(uint32_t(ranges.size()));
         extra.append(ranges);
         const std::string name = layer ? layer->name : "</Layer group>";
-        const std::string pascal = pascalName(name);
+        const std::string pascalName8 = pascalName(name);
         const std::size_t nameStart = extra.size();
-        extra.u8(uint32_t(pascal.size()));
-        extra.append(reinterpret_cast<const uint8_t *>(pascal.data()), pascal.size());
+        extra.u8(uint32_t(pascalName8.size()));
+        extra.append(reinterpret_cast<const uint8_t *>(pascalName8.data()), pascalName8.size());
         extra.pad(nameStart, 4);
 
         block(extra, "luni", unicodeName(name, false), big);

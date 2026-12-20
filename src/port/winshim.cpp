@@ -74,6 +74,11 @@ int flock(int fd, int operation) {
     return 0;
 }
 
+// Windows has one stat: the caller asked for the no-follow variant.
+int lstat(const char *path, struct stat *out) {
+    return oma_stat(path, out);
+}
+
 // Byte-search needle in haystack (GNU extension used by the C text units).
 void *memmem(const void *haystack, size_t haystackLength, const void *needle,
              size_t needleLength) {

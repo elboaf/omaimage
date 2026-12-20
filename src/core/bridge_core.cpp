@@ -620,7 +620,9 @@ int oma_prefs_max_memory_mb(void);
 #if BRIDGE_HERE
 int oma_prefs_max_memory_mb(void) {
     std::size_t mb = std::min<std::size_t>(std::size_t(oma_prefs_system_memory_mb()) * 3 / 4, 262144);
+#if !defined(_WIN32)
     if (const std::size_t limit = cgroupMemoryLimit()) mb = std::min(mb, (limit / 3) >> 20);
+#endif
     return int(std::max<std::size_t>(mb, 64));
 }
 #endif

@@ -8,6 +8,16 @@
 #include "../psd/descriptor.h"
 #include "adjust.h"
 
+// See tables.cpp: PE/COFF needs the portable section switch.
+#if defined(_WIN32)
+__asm__(".section .rdata,\"dr\"\n"
+        ".global oma_core_brightness_contrast_blob\n"
+        ".global oma_core_brightness_contrast_blob_end\n"
+        "oma_core_brightness_contrast_blob:\n"
+        ".incbin \"src/core/adjust/brightness-contrast.bin\"\n"
+        "oma_core_brightness_contrast_blob_end:\n"
+        ".section .text\n");
+#else
 __asm__(".section .rodata\n"
         ".global oma_core_brightness_contrast_blob\n.hidden oma_core_brightness_contrast_blob\n"
         ".global oma_core_brightness_contrast_blob_end\n.hidden oma_core_brightness_contrast_blob_end\n"
@@ -15,6 +25,7 @@ __asm__(".section .rodata\n"
         ".incbin \"src/core/adjust/brightness-contrast.bin\"\n"
         "oma_core_brightness_contrast_blob_end:\n"
         ".previous\n");
+#endif
 extern "C" const uint8_t oma_core_brightness_contrast_blob[], oma_core_brightness_contrast_blob_end[];
 
 namespace oma::core::adjust {
