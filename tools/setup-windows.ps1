@@ -24,10 +24,16 @@ $OnnxDir = Join-Path $VendorDir "onnxruntime-win-x64-$OnnxVersion"
 
 function Invoke-Msys([string]$Script, [int]$TimeoutSeconds = 840) {
     $log = Join-Path $env:TEMP 'omaimage-msys.log'
+    # The first-boot banner and pacman progress go to stderr; under
+    # ErrorActionPreference=Stop a stderr line becomes a terminating error
+    # even when the step succeeds. Judge by exit code, like build.ps1 does.
+    $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     & $Bash -lc $Script *> $log
-    if ($LASTEXITCODE -ne 0) {
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
+    if ($code -ne 0) {
         Get-Content $log -Tail 25 | Write-Host
-        throw "MSYS2 step failed (exit $LASTEXITCODE). See $log"
+        throw "MSYS2 step failed (exit $code). See $log"
     }
     Get-Content $log -Tail 3
 }
