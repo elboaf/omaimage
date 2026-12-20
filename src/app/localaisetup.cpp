@@ -1,4 +1,5 @@
 #include "processcontain.h"
+#include "pythonpath.h"
 #include "localaisetup.h"
 #include "sam3worker.h"
 #include <QCoreApplication>
@@ -140,7 +141,7 @@ void LocalAiSetup::start(Task operation, QStringList args, const QByteArray &inp
         return finish(false);
     }
     QProcessEnvironment env;
-    env.insert("PATH", "/usr/bin:/bin");
+    env.insert("PATH", helperPath());
     env.insert("LANG", "C.UTF-8");
     for (const char *key : {"HOME", "USER", "XDG_DATA_HOME", "XDG_CACHE_HOME", "HF_HOME", "HF_TOKEN_PATH",
                             "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_OFFLINE", "CUDA_VISIBLE_DEVICES",
@@ -158,7 +159,7 @@ void LocalAiSetup::start(Task operation, QStringList args, const QByteArray &inp
     env.insert("OMA_GPU_BACKEND", preference);
     process.setProcessEnvironment(env);
     process.setWorkingDirectory(QDir::homePath());
-    process.start("/usr/bin/python3", QStringList{"-IBSu", script, "--json"} + args);
+    process.start(pythonInterpreter(), QStringList{"-IBSu", script, "--json"} + args);
     if (!input.isEmpty()) process.write(input);
     process.closeWriteChannel();
     emit changed();

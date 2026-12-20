@@ -1,4 +1,5 @@
 #include "processcontain.h"
+#include "pythonpath.h"
 #include "assistcontroller.h"
 #include "colourpipeline.h"
 #include "localimage.h"
@@ -41,7 +42,7 @@ struct AssistController::State {
         const auto script = tools.filePath("omarchy.py");
         if (!QFileInfo::exists(script) && !QFile::copy(":/selection/omarchy.py", script)) return false;
         QProcessEnvironment env;
-        env.insert("PATH", "/usr/bin:/bin");
+        env.insert("PATH", helperPath());
         env.insert("LANG", "C.UTF-8");
         for (const char *key : {"HOME", "USER", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_DATA_HOME",
                                 "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"}) {
@@ -49,7 +50,7 @@ struct AssistController::State {
         }
         p.setProcessEnvironment(env);
         p.setStandardInputFile(QProcess::nullDevice());
-        p.start("/usr/bin/python3", QStringList{"-IBSu", script} + args);
+        p.start(pythonInterpreter(), QStringList{"-IBSu", script} + args);
         return true;
     }
     void clear() {

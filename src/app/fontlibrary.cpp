@@ -1,3 +1,4 @@
+#include "pythonpath.h"
 #include "fontlibrary.h"
 #include "appresources.h"
 #include "../core/api/bridge.h"
@@ -169,7 +170,7 @@ bool FontLibrary::request(const QVariantMap &request,bool mutation) {
     }
     m_action=request.value("action").toString();
     const QString helper=omaResourcePath("fonts/fontfiles.py",QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()+"/../fonts/fontfiles.py");
-    m_process.setProgram("python3");m_process.setArguments({helper});
+    m_process.setProgram(pythonInterpreter());m_process.setArguments({helper});
     m_process.start();m_process.write(QJsonDocument(QJsonObject::fromVariantMap(request)).toJson(QJsonDocument::Compact));m_process.closeWriteChannel();
     emit changed();return true;
 }

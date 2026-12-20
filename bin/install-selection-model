@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
-"""Prepare OmaImage's private YOLOX Nano, SAM 2.1, LaMa and Nomos8k runtime."""
+"""Prepare OmaImage's private YOLOX Nano, SAM 2.1, LaMa and Nomos8k runtime.
+
+Windows: the ONNX Runtime files come from the vendored onnxruntime-win-x64
+package in vendor/win (setup-windows.ps1 fetches it) instead of the manylinux
+wheel the Linux build extracts.
+"""
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "build/core/selection"
 MANIFEST = json.loads((ROOT / "src/core/worker/selection.json").read_text())
+WINDOWS = sys.platform.startswith("win32")
+VENDOR_ORT = ROOT / "vendor/win/onnxruntime-win-x64-1.30.0"
 
 
 def verify(path, spec):
@@ -44,6 +52,10 @@ def main():
     # file already in use. Fail on mismatched or linked inputs as before.
     missing = []
     for spec in MANIFEST["files"]:
+        if WINDOWS and spec["name"] in ("libonnxruntime.so.1.30.0",
+                                        "libonnxruntime_providers_webgpu.so",
+                                        "ThirdPartyNotices.txt"):
+            continue  # replaced by the vendored win-x64 runtime layout
         path = target / spec["name"]
         if args.check or path.exists() or path.is_symlink():
             verify(path, spec)
@@ -58,7 +70,19 @@ def main():
         stage.mkdir()
         for spec in missing:
             path = stage / spec["name"]
-            if "asset" in spec and not (args.from_dir and (args.from_dir / spec["name"]).exists()):
+            if WINDOWS and spec["name"] == "libonnxruntime.so.1.30.0":
+                shutil.copyfile(VENDOR_ORT / "lib/onnxruntime.dll", stage / "onnxruntime.dll")
+                continue
+            if WINDOWS and spec["name"] == "libonnxruntime_providers_webgpu.so":
+                # The WebGPU EP for Windows ships separately; CPU inference
+                # works without it. Copy it when the user added the EP package.
+                optional = VENDOR_ORT.parent / "onnxruntime-win-x64-1.30.0-ep-webgpu/lib/onnxruntime_providers_webgpu.dll"
+                if optional.exists():
+                    shutil.copyfile(optional, stage / "onnxruntime_providers_webgpu.dll")
+                continue
+            if WINDOWS and spec["name"] == "ThirdPartyNotices.txt":
+                shutil.copyfile(VENDOR_ORT / "ThirdPartyNotices.txt", path)
+            elif "asset" in spec and not (args.from_dir and (args.from_dir / spec["name"]).exists()):
                 shutil.copyfile(ROOT / spec["asset"], path)
             elif args.from_dir:
                 shutil.copyfile(args.from_dir / spec["name"], path)

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Install the optional SAM 3 runtime separately from the native editor."""
 import argparse
-import fcntl
 import hashlib
+if sys.platform.startswith("win32"):
+    import msvcrt
+else:
+    import fcntl
 import http.client
 import json
 import os
@@ -22,8 +25,12 @@ else:
     LOCKS = FILES
 BACKENDS = {"nvidia": "cu130", "amd": "rocm6.4", "intel": "xpu", "cpu": "cpu"}
 MANIFEST = FILES / "sam3.json"
-DATA = Path(os.environ.get("XDG_DATA_HOME", ""))
-DEFAULT = (DATA if DATA.is_absolute() else Path.home() / ".local/share") / "omaimage/models/sam3"
+if sys.platform.startswith("win32"):
+    DATA = Path(os.environ.get("LOCALAPPDATA", ""))
+    DEFAULT = (DATA if DATA.is_absolute() else Path.home() / "AppData/Local") / "omaimage/models/sam3"
+else:
+    DATA = Path(os.environ.get("XDG_DATA_HOME", ""))
+    DEFAULT = (DATA if DATA.is_absolute() else Path.home() / ".local/share") / "omaimage/models/sam3"
 JSON_OUTPUT = False
 RUNTIME_LABELS = {"nvidia": "NVIDIA CUDA", "intel": "Intel XPU", "amd": "AMD ROCm", "cpu": "CPU"}
 # Approximate disk footprint including the 3.44 GB checkpoint, excluding cache.
@@ -39,7 +46,7 @@ def report(message):
 
 
 def token_file():
-    cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache")
+    cache = Path(os.getenv("LOCALAPPDATA") if sys.platform.startswith("win32") else None or os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache")
     home = Path(os.getenv("HF_HOME") or cache / "huggingface")
     return Path(os.getenv("HF_TOKEN_PATH") or home / "token").expanduser()
 
@@ -256,8 +263,11 @@ def main():
     target.parent.mkdir(parents=True, exist_ok=True)
     with (target.parent / ".sam3-install.lock").open("a") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if sys.platform.startswith("win32"):
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (BlockingIOError, OSError):
             raise SetupError("SAM 3 setup is already running. Refresh after it finishes.")
         if target.exists() or target.is_symlink():
             report(check(target))
@@ -275,7 +285,7 @@ def install(target, source, backend, token):
         run(["uv", "venv", "--no-config", "--no-project", "--relocatable", "--python", "3.12", stage / "venv"],
             "Could not prepare Python 3.12. Check your connection and available disk space.")
         report(f"Installing the {RUNTIME_LABELS[backend]} runtime. This can take several minutes…")
-        run(["uv", "pip", "install", "--no-config", "--python", stage / "venv/bin/python",
+        run(["uv", "pip", "install", "--no-config", "--python", stage / ("venv/Scripts/python.exe" if sys.platform.startswith("win32") else "venv/bin/python"),
              "--torch-backend", BACKENDS[backend], "--only-binary=:all:", "--require-hashes", "--strict",
              "-r", LOCKS / "sam3-requirements.txt", "-r", LOCKS / f"sam3-{backend}.txt"],
             "Could not install the model runtime. Check your connection and available disk space, then try again.")

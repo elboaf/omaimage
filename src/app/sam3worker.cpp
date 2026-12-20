@@ -1,4 +1,5 @@
 #include "processcontain.h"
+#include "pythonpath.h"
 #include "sam3worker.h"
 #include <QDir>
 #include <QFile>
@@ -8,15 +9,27 @@
 
 namespace {
 QString modelRoot() {
+#if defined(Q_OS_UNIX)
     const auto path = qEnvironmentVariable("XDG_DATA_HOME");
     return (QDir::isAbsolutePath(path) ? path : QDir::homePath() + "/.local/share") + "/omaimage/models/sam3";
+#else
+    const auto path = qEnvironmentVariable("LOCALAPPDATA");
+    return (QDir::isAbsolutePath(path) ? path : QDir::homePath() + "/AppData/Local") + "/omaimage/models/sam3";
+#endif
+}
+QString pythonIn(const QDir &root) {
+#if defined(Q_OS_UNIX)
+    return root.filePath("venv/bin/python");
+#else
+    return root.filePath("venv/Scripts/python.exe");
+#endif
 }
 } // namespace
 
 bool Sam3Worker::installed() {
     const QDir root(modelRoot());
     const QFileInfo directory(root.absolutePath());
-    const QFileInfo python(root, "venv/bin/python");
+    const QFileInfo python(pythonIn(root));
     QFile manifest(root.filePath("sam3.json")), expected(":/selection/sam3.json");
     return directory.isDir() && !directory.isSymLink() && !directory.permission(QFile::WriteOther) &&
            python.isFile() && python.isExecutable() && manifest.open(QIODevice::ReadOnly) &&
@@ -48,9 +61,17 @@ bool Sam3Worker::prepare() {
     // Isolate Python from user packages, provider configuration and login
     // tokens. Only the setup command needs a model registry account.
     QProcessEnvironment env;
-    env.insert("PATH", "/usr/bin:/bin");
+    env.insert("PATH", helperPath());
+    #if defined(Q_OS_UNIX)
     env.insert("HOME", directory->path());
+#else
+    env.insert("USERPROFILE", directory->path());
+#endif
+    #if defined(Q_OS_UNIX)
     env.insert("TMPDIR", directory->path());
+#else
+    env.insert("TMP", directory->path());
+#endif
     env.insert("LANG", "C.UTF-8");
     env.insert("OMP_NUM_THREADS", "2");
     env.insert("OPENBLAS_NUM_THREADS", "1");
@@ -63,7 +84,7 @@ bool Sam3Worker::prepare() {
     if (QDir().mkpath(cache)) env.insert("CUDA_CACHE_PATH", cache);
     setProcessEnvironment(env);
     setWorkingDirectory(directory->path());
-    start(modelRoot() + "/venv/bin/python", {"-I", "-B", "-u", "sam3.py", modelRoot() + "/weights"});
+    start(pythonIn(QDir(modelRoot())), {"-I", "-B", "-u", "sam3.py", modelRoot() + "/weights"});
     return state() != NotRunning;
 }
 
