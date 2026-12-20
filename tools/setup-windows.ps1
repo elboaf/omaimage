@@ -109,9 +109,12 @@ if (-not $HaveVcrt -and -not $SkipRuntime) {
         $lower = $id.ToLower()
         $pkg = Join-Path $env:TEMP "$lower.nupkg"
         Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$lower/$version/$lower.$version.nupkg" -OutFile $pkg
-        Expand-Archive $pkg -DestinationPath "$env:TEMP\$lower" -Force
+        # A .nupkg is a zip, but Expand-Archive refuses non-.zip extensions.
+        $zipCopy = Join-Path $env:TEMP "$lower.zip"
+        Copy-Item $pkg $zipCopy -Force
+        Expand-Archive $zipCopy -DestinationPath "$env:TEMP\$lower" -Force
         Copy-Item (Join-Path "$env:TEMP\$lower" 'runtimes\win-x64\native\*.dll') $VcrtDir -Force
-        Remove-Item $pkg, "$env:TEMP\$lower" -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item $pkg, $zipCopy, "$env:TEMP\$lower" -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
