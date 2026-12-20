@@ -11,6 +11,10 @@ inline QString omaResourcePath(const QString &relative,const QString &developmen
     if(!requested.isEmpty())return QDir(requested).absoluteFilePath(relative);
     const QDir installed(QCoreApplication::applicationDirPath()+"/../../share/omaimage");
     if(installed.exists())return installed.absoluteFilePath(relative);
+    // A portable bundle keeps its data inside the bundle root (share\omaimage
+    // beside bin\), not two levels up from the executable.
+    const QDir bundled(QCoreApplication::applicationDirPath()+"/../share/omaimage");
+    if(bundled.exists())return bundled.absoluteFilePath(relative);
     // A build that recorded its sources by relative path (the engine build in build/core) finds
     // them beside the build tree instead.
     if(!QFileInfo::exists(development)) {
