@@ -126,8 +126,17 @@ pro file gains `win32:` blocks for library names, no rpath, no
    unreachable servers, local-only mode), the app builds and launches with the
    new Preferences section. A live generation run needs a reachable sd.cpp
    server — bring-up left to the user's server address.
-4. **M4 — packaging**: `windeployqt` bundle + installer; SAM 3 bring-up.
-   The installer (`bin/install-sam3`) is Windows-aware: `venv/Scripts/python.exe`
+4. **M4 — packaging**: portable zip bundle, no MSI installer.
+   `tools/win/package.ps1` stages `bin\` (exe + DLLs + Qt plugins + QML tree +
+   `selection\` models via `install-selection-model`) and `share\omaimage\`
+   (qml, colour, assets, sam3 assets) at the exact `<exe>\..\..\share` position
+   `omaResourcePath` expects, plus an `OmaImage.bat` launcher; zips with a
+   SHA256SUMS. `main.cpp` prefers the bundled `qml\` plugin tree over the MSYS2
+   development paths. Verified standalone in the sandbox: unzip, run, full
+   editor renders, no setup dialog. `.github/workflows/windows-package.yml`
+   builds on a windows-2022 runner and publishes the zip on `v*` tags
+   (prerelease for dashed tags); `workflow_dispatch` uploads it as an artifact.
+   SAM 3 bring-up: the installer (`bin/install-sam3`) is Windows-aware: `venv/Scripts/python.exe`
    layout, `LOCALAPPDATA` model directory, WMI-based backend detection
    (NVIDIA → `+cu130`, Intel → `+xpu`, otherwise CPU — no ROCm wheels exist
    for Windows). The Windows runtime locks are `tools/sam3-{cpu,nvidia,intel}-win.txt`
@@ -135,9 +144,9 @@ pro file gains `win32:` blocks for library names, no rpath, no
    for XPU, the SYCL/MKL dependency chain), installed with uv against
    `download.pytorch.org/whl/<variant>` + PyPI under `--require-hashes`.
    `colorama` was added to the shared lock (tqdm/typer pull it on Windows).
-   `tools/setup-windows.ps1` installs uv. Resolution verified with
-   `uv pip install --dry-run` for all three backends; a live download and
-   `--check` run still need the gated facebook/sam3 token.
+   `tools/setup-windows.ps1` installs uv (skipped with `-SkipRuntime` for CI).
+   Resolution verified with `uv pip install --dry-run` for all three backends;
+   a live download and `--check` run still need the gated facebook/sam3 token.
 
 ## Known quirks / deferred
 

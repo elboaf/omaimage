@@ -115,6 +115,9 @@ if (-not $SkipRuntime) {
 }
 
 # ---- 5. uv (the SAM 3 installer builds its private runtime with uv) --------
+# Only needed when the app installs SAM 3 on this machine; the portable zip
+# carries the installer scripts and downloads uv on demand. Skipped with
+# -SkipRuntime so CI runners do not pay for it.
 if (-not $SkipRuntime) {
     if (Get-Command uv -ErrorAction SilentlyContinue) {
         Write-Host "== uv already on PATH"

@@ -2959,13 +2959,20 @@ int main(int argc, char **argv)
     } else {
         QString qmlDir;
         const QString exeDir = QCoreApplication::applicationDirPath();
-        // build/core/omaimage.exe -> <msys2>/ucrt64/share/qt6/qml when the
-        // toolchain sits at build/win/msys64 or a known toolkit location.
-        for (const QString &candidate : {
-                 exeDir + QStringLiteral("/../../build/win/msys64/ucrt64/share/qt6/qml"),
-                 QStringLiteral("C:/msys64/ucrt64/share/qt6/qml"),
-                 QStringLiteral("C:/Users/WDAGUtilityAccount/Desktop/toolkit/msys64/ucrt64/share/qt6/qml") }) {
-            if (QDir(candidate).exists()) { qmlDir = QDir(candidate).absolutePath(); break; }
+        // A packaged bundle carries the QML plugin tree beside the executable
+        // (windeployqt copies it to <exe>\qml); prefer that over the MSYS2
+        // development locations.
+        if (QDir(exeDir + QStringLiteral("/qml/QtQuick")).exists()) {
+            qmlDir = QDir(exeDir + QStringLiteral("/qml")).absolutePath();
+        } else {
+            // build/core/omaimage.exe -> <msys2>/ucrt64/share/qt6/qml when the
+            // toolchain sits at build/win/msys64 or a known toolkit location.
+            for (const QString &candidate : {
+                     exeDir + QStringLiteral("/../../build/win/msys64/ucrt64/share/qt6/qml"),
+                     QStringLiteral("C:/msys64/ucrt64/share/qt6/qml"),
+                     QStringLiteral("C:/Users/WDAGUtilityAccount/Desktop/toolkit/msys64/ucrt64/share/qt6/qml") }) {
+                if (QDir(candidate).exists()) { qmlDir = QDir(candidate).absolutePath(); break; }
+            }
         }
         if (!qmlDir.isEmpty()) {
             auto imports = qml.importPathList();

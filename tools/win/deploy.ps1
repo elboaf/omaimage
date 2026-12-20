@@ -38,11 +38,11 @@ if (-not $SkipQt) {
 }
 
 Write-Host '== MSVC runtime (needed by the MSVC-built onnxruntime.dll)'
-$vcrt = Join-Path $RepoRoot 'vendor\win\crt'
+$vcrt = Join-Path $RepoRoot 'vendor\win\vcrt'
 if (Test-Path $vcrt) {
     Copy-Item (Join-Path $vcrt '*.dll') $Out -Force
 } else {
-    Write-Warning 'vendor\win\crt is missing; run the CRT fetch in tools\setup-windows.ps1'
+    Write-Warning 'vendor\win\vcrt is missing; run the CRT fetch in tools\setup-windows.ps1'
 }
 
 Write-Host '== UCRT64 dependency DLLs (resolved from the import table)'
