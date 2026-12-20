@@ -42,6 +42,14 @@ jobs:
           $env:OMAIMAGE_BUILD_JOBS = "4"
           powershell -ExecutionPolicy Bypass -File tools/win/build.ps1 -Msys2Root "$env:GITHUB_WORKSPACE\build\win\msys64"
 
+      - name: Fetch the bundled AI models
+        shell: bash
+        run: |
+          # build-core does not fetch the selection models; the packager needs
+          # them beside the executable. Download once into the build tree.
+          "$GITHUB_WORKSPACE/build/win/msys64/ucrt64/bin/python.exe" bin/install-selection-model --download \
+            --output "$GITHUB_WORKSPACE/build/core/selection"
+
       - name: Smoke test (version)
         shell: pwsh
         run: |
