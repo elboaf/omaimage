@@ -7,6 +7,9 @@
 #include <cerrno>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(_WIN32)
+#include "../port/winshim.h"
+#endif
 
 namespace omaraw {
 namespace {

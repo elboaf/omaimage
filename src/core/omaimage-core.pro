@@ -14,7 +14,7 @@ win32 {
     # its OpenMP dependency joins the application link.
     LIBS += $$OUT_PWD/raw/libraw_r.a -lole32 -lws2_32 -ladvapi32
     QMAKE_LFLAGS += -fopenmp
-    SOURCES += $$ROOT/src/port/winshim.cpp
+    SOURCES += $$PWD/../port/winshim.cpp
     # No mold, no rpath, no Unix process flags: nothing to unset here, the
     # Unix-only variables simply stay empty on this scope.
 } else {

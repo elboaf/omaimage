@@ -19,6 +19,14 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(_WIN32)
+#include "../port/winshim.h"
+#include <windows.h>
+// Windows has no directory-descriptor API; the scan uses FindFirstFile and
+// plain-name deletion, accepting the weaker race guarantees documented in
+// docs/windows-port.md.
+struct DirGuard { HANDLE handle; DirGuard(HANDLE h):handle(h){} ~DirGuard(){ if(handle!=INVALID_HANDLE_VALUE) FindClose(handle);} };
+#endif
 
 namespace {
 struct Entry {QByteArray name; struct stat identity; bool legacy=false;};
@@ -48,6 +56,7 @@ bool cacheName(QByteArray name,bool *legacy=nullptr) {
 }
 std::shared_ptr<Scan> scanCache(const QString &path) {
     auto result=std::make_shared<Scan>();
+#if defined(Q_OS_UNIX)
     // A held directory descriptor and no-follow stat/unlink keep cleanup
     // inside this cache even if a path is renamed or replaced during a scan.
     result->fd=::open(QFile::encodeName(path).constData(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
@@ -77,10 +86,38 @@ std::shared_ptr<Scan> scanCache(const QString &path) {
             closedir(dir);
         }
     } else if(errno!=ENOENT)result->error=QString::fromLocal8Bit(strerror(errno));
+#else
+    const QDir source(path);
+    WIN32_FIND_DATAA find{};
+    DirGuard guard{FindFirstFileA(QFile::encodeName(source.absoluteFilePath("*")).constData(),&find)};
+    if(guard.handle==INVALID_HANDLE_VALUE) {
+        const DWORD code=GetLastError();
+        if(code!=ERROR_FILE_NOT_FOUND && code!=ERROR_PATH_NOT_FOUND)
+            result->error=QString::fromLocal8Bit(strerror(ENOENT));
+    } else do {
+        bool legacy=false;
+        const QByteArray name=find.cFileName;
+        if(!cacheName(name,&legacy))continue;
+        struct stat st{};
+        st.st_size=LONG64(find.nFileSizeHigh)<<32|find.nFileSizeLow;
+        st.st_ino=0;st.st_dev=0; // FindFirstFile carries no file id
+        const long long fileTime=(long long)find.ftLastWriteTime.dwHighDateTime<<32|find.ftLastWriteTime.dwLowDateTime;
+        st.st_mtime=time_t(fileTime/10000000-11644473600);
+        if(!(find.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            result->files.push_back({name,st,legacy});
+            result->used+=st.st_size;
+            result->legacy=result->legacy || legacy;
+        }
+    } while(FindNextFileA(guard.handle,&find));
+#endif
     std::sort(result->files.begin(),result->files.end(),[](const Entry &a,const Entry &b) {
         if(a.legacy!=b.legacy)return a.legacy;
+#if defined(Q_OS_UNIX)
         return a.identity.st_mtim.tv_sec==b.identity.st_mtim.tv_sec ?
             a.identity.st_mtim.tv_nsec<b.identity.st_mtim.tv_nsec : a.identity.st_mtim.tv_sec<b.identity.st_mtim.tv_sec;
+#else
+        return oma_mtime_seconds(&a.identity)<oma_mtime_seconds(&b.identity);
+#endif
     });
     QStorageInfo volume(QFileInfo(path).absolutePath());
     if(volume.isValid() && volume.isReady())result->free=volume.bytesAvailable();
@@ -89,6 +126,7 @@ std::shared_ptr<Scan> scanCache(const QString &path) {
 bool otherEditorRunning() {
     // Older builds predate the reader lease. Conservatively leave their
     // caches alone too, even when their profile cannot be inspected.
+#if defined(Q_OS_UNIX)
     for(const QString &pid:QDir("/proc").entryList(QDir::Dirs|QDir::NoDotAndDotDot)) {
         bool numeric=false;const auto id=pid.toLongLong(&numeric);
         if(!numeric || id==getpid())continue;
@@ -96,6 +134,23 @@ bool otherEditorRunning() {
         if(comm.open(QIODevice::ReadOnly) && comm.readAll().trimmed()=="omaimage")return true;
     }
     return false;
+#else
+    HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+    if(snapshot==INVALID_HANDLE_VALUE)return false;
+    const bool found=[&] {
+        PROCESSENTRY32W entry{};
+        entry.dwSize=sizeof(entry);
+        if(!Process32FirstW(snapshot,&entry))return false;
+        do {
+            if(entry.th32ProcessID==GetCurrentProcessId())continue;
+            const QString name=QString::fromWCharArray(entry.szExeFile);
+            if(name.compare("omaimage.exe",Qt::CaseInsensitive)==0)return true;
+        } while(Process32NextW(snapshot,&entry));
+        return false;
+    }();
+    CloseHandle(snapshot);
+    return found;
+#endif
 }
 }
 
@@ -177,7 +232,7 @@ void ResourceSettings::maintain(bool clear) {
     const QString path=cachePath();
     m_pool.start([this,path,clear] {
         auto scan=scanCache(path);
-        QMetaObject::invokeMethod(this,[this,scan,clear] {
+        QMetaObject::invokeMethod(this,[this,scan,clear,path] {
             const qint64 limit=clear ? 0 : qint64(m_diskGiB)<<30;
             int removed=0,remaining=int(scan->files.size());bool deferred=false;
             if(scan->error.isEmpty() && (clear ? remaining>0 : scan->used>limit || scan->legacy)) {
@@ -188,12 +243,20 @@ void ResourceSettings::maintain(bool clear) {
                 else {
                     for(const auto &entry:scan->files) {
                         if((!clear && !entry.legacy && scan->used<=limit) || removed==128)break;
+#if defined(Q_OS_UNIX)
                         struct stat st{};
                         if(fstatat(scan->fd,entry.name.constData(),&st,AT_SYMLINK_NOFOLLOW) ||
                            !S_ISREG(st.st_mode) || st.st_ino!=entry.identity.st_ino || st.st_dev!=entry.identity.st_dev ||
                            st.st_size!=entry.identity.st_size || st.st_mtim.tv_sec!=entry.identity.st_mtim.tv_sec ||
                            st.st_mtim.tv_nsec!=entry.identity.st_mtim.tv_nsec)continue;
                         if(!unlinkat(scan->fd,entry.name.constData(),0)) {scan->used-=st.st_size;++removed;--remaining;}
+#else
+                        // No identity re-check: deletion is by name only (the
+                        // race-hardened descriptor pattern has no Windows twin).
+                        if(QFile::remove(path + "/" + QString::fromUtf8(entry.name))) {
+                            scan->used-=entry.identity.st_size;++removed;--remaining;
+                        }
+#endif
                     }
                     oma_cache_cleanup_end();
                 }

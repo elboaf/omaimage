@@ -1,3 +1,4 @@
+#include "processcontain.h"
 #include "sam3worker.h"
 #include <QDir>
 #include <QFile>
@@ -26,7 +27,7 @@ bool Sam3Worker::installed() {
 Sam3Worker::Sam3Worker() {
     idle.setSingleShot(true);
     connect(&idle, &QTimer::timeout, this, &Sam3Worker::shutdown);
-    setUnixProcessParameters(UnixProcessFlag::CreateNewSession | UnixProcessFlag::CloseFileDescriptors);
+    containProcess(this);
     setStandardErrorFile(nullDevice());
 }
 

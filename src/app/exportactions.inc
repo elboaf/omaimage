@@ -155,9 +155,15 @@ bool DocumentActions::exportImage(int documentId,const QUrl &target,const QVaria
                 SaveTraceScope trace("public.atomic-commit",uint64_t(total));
                 committed=output.commit();
                 if(!committed)m_error=tr("Could not finish the export. The existing file has been kept.");
+#if defined(Q_OS_UNIX)
                 else if(sequence && ::renameat2(AT_FDCWD,QFile::encodeName(output.fileName()).constData(),
                                                 AT_FDCWD,QFile::encodeName(destination.absoluteFilePath()).constData(),
                                                 RENAME_NOREPLACE)) {
+#else
+                else if(sequence && oma_renameat2(0,QFile::encodeName(output.fileName()).constData(),
+                                                0,QFile::encodeName(destination.absoluteFilePath()).constData(),
+                                                RENAME_NOREPLACE)) {
+#endif
                     committed=false;
                     m_error=errno==EEXIST ? tr("Already exists — %1").arg(destination.fileName())
                                           : tr("Could not publish %1. No existing file was replaced.").arg(destination.fileName());

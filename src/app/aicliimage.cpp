@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include "../port/winshim.h"
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -51,8 +52,13 @@ static void save(const Arguments &a, const QString &path, const QString &format,
     checkInterrupt();
     validateOutput(a, QFileInfo(a.get("output")));
     const auto from = QFile::encodeName(path), to = QFile::encodeName(a.get("output"));
+#if defined(Q_OS_UNIX)
     if (::renameat2(AT_FDCWD, from.constData(), AT_FDCWD, to.constData(), a.has("force") ? 0 : RENAME_NOREPLACE))
         fail("Could not publish the output. " + QString::fromLocal8Bit(std::strerror(errno)), 5);
+#else
+    if (oma_renameat2(0, from.constData(), 0, to.constData(), a.has("force") ? 0 : RENAME_NOREPLACE))
+        fail("Could not publish the output. " + QString::fromLocal8Bit(std::strerror(errno)), 5);
+#endif
 }
 
 static QString prompt(const Arguments &a) {

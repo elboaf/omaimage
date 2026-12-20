@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
+#include "../port/winshim.h"
 #include <stdio.h>
 
 namespace {
@@ -123,7 +124,11 @@ void ActionBatch::finish(const QString &error) {
             // Commit in one operation. A file created while the worker ran
             // wins the race, even if it is a dangling symlink.
             const auto temp=QFile::encodeName(m_scratch->filePath("result."+m_format));
+#if defined(Q_OS_UNIX)
             if(::renameat2(AT_FDCWD,temp.constData(),AT_FDCWD,QFile::encodeName(m_destination).constData(),RENAME_NOREPLACE))
+#else
+            if(oma_renameat2(0,temp.constData(),0,QFile::encodeName(m_destination).constData(),RENAME_NOREPLACE))
+#endif
                 reason=QString::fromLocal8Bit(std::strerror(errno));
             else ++m_written;
         }

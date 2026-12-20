@@ -1,3 +1,4 @@
+#include "processcontain.h"
 #include "fillcontroller.h"
 #include "colourpipeline.h"
 #include "../core/api/bridge.h"
@@ -110,8 +111,7 @@ bool FillController::launch() {
     auto *process = new QProcess(this);
     m_process = process;
     process->setProcessChannelMode(QProcess::SeparateChannels);
-    process->setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession |
-                                      QProcess::UnixProcessFlag::CloseFileDescriptors);
+    containProcess(process);
     bool attemptedGpu = false;
     if (m_ai) {
         const auto preference = qEnvironmentVariable("OMA_GPU_BACKEND", QSettings().value("performance/gpu", "auto").toString());

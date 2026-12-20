@@ -1,3 +1,4 @@
+#include "processcontain.h"
 #include "selectionassist.h"
 #include "sam3worker.h"
 #include "../core/assist.h"
@@ -174,8 +175,7 @@ struct SelectionAssist::State {
 SelectionAssist::SelectionAssist(QObject *parent) : QObject(parent), state(std::make_unique<State>()) {
     auto &s = *state;
     s.timer.setSingleShot(true);
-    s.worker.setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession |
-                                      QProcess::UnixProcessFlag::CloseFileDescriptors);
+    containProcess(&s.worker);
     connect(&s.timer, &QTimer::timeout, this, [this] {
         if (state->accelerating) return fallback();
         state->shutdown();

@@ -1,3 +1,4 @@
+#include "processcontain.h"
 #include "upscalecontroller.h"
 #include "upscaleprotocol.h"
 #include "../core/upscale.h"
@@ -91,8 +92,7 @@ struct UpscaleController::State {
 UpscaleController::UpscaleController(QObject *parent) : QObject(parent), state(std::make_unique<State>()) {
     auto &s = *state;
     s.timeout.setSingleShot(true);
-    s.worker.setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession |
-                                      QProcess::UnixProcessFlag::CloseFileDescriptors);
+    containProcess(&s.worker);
     connect(&s.timeout, &QTimer::timeout, this, [this] { fail(tr("AI Upscale timed out. Try again.")); });
     connect(&s.worker, &QProcess::readyReadStandardError, this, [this] {
         auto &s = *state;

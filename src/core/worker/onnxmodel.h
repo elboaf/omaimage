@@ -2,6 +2,9 @@
 // Each worker owns its own runtime and never holds a document handle.
 #pragma once
 #include "onnxruntime/onnxruntime_c_api.h"
+#if defined(_WIN32)
+#include "../../port/winshim.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <memory>

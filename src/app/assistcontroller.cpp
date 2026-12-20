@@ -1,3 +1,4 @@
+#include "processcontain.h"
 #include "assistcontroller.h"
 #include "colourpipeline.h"
 #include "localimage.h"
@@ -96,9 +97,7 @@ struct AssistController::State {
             }
         }
         if (process.state() == QProcess::NotRunning) return;
-        auto pid = process.processId();
-        if (pid > 1 && ::getpgid(pid) == pid) ::kill(-pid, SIGKILL);
-        process.kill();
+        killTree(process);
         process.waitForFinished(1500);
     }
 };
@@ -106,7 +105,7 @@ struct AssistController::State {
 AssistController::AssistController(QObject *parent) : QObject(parent), state(std::make_unique<State>()) {
     auto &s = *state;
     s.catalog.setStandardErrorFile(QProcess::nullDevice());
-    s.catalog.setUnixProcessParameters(QProcess::UnixProcessFlag::CloseFileDescriptors);
+    containProcess(&s.catalog);
     connect(&s.catalog, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e != QProcess::FailedToStart) return;
         state->searching = false;
@@ -128,8 +127,7 @@ AssistController::AssistController(QObject *parent) : QObject(parent), state(std
         emit catalogChanged();
     });
     s.timer.setSingleShot(true);
-    s.process.setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession |
-                                       QProcess::UnixProcessFlag::CloseFileDescriptors);
+    containProcess(&s.process);
     s.process.setStandardOutputFile(QProcess::nullDevice());
     s.process.setStandardInputFile(QProcess::nullDevice());
     connect(&s.timer, &QTimer::timeout, this, [this] {
@@ -362,8 +360,7 @@ void AssistController::runLocal(bool cpu) {
     s.local = p;
     s.activity = s.lama ? tr("Extending with AI Fill…") : tr("Checking the local model…");
     p->setStandardErrorFile(QProcess::nullDevice());
-    p->setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession |
-                                QProcess::UnixProcessFlag::CloseFileDescriptors);
+    containProcess(p);
     const auto readStatus = [this, p] {
         auto &s = *state;
         if (s.local != p || s.lama) return;

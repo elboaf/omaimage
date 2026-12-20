@@ -171,7 +171,7 @@ int oma_fstat(int fd, struct stat *out) {
     if (!out) { errno = EFAULT; return -1; }
     HANDLE handle = (HANDLE)_get_osfhandle(fd);
     if (handle == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
-    if (_fstat64(fd, out) != 0) return -1;
+    if (fstat(fd, out) != 0) return -1;
     identityFromHandle(handle, out);
     return 0;
 }
@@ -239,9 +239,10 @@ bool oma_process_name(unsigned long pid, char *out, size_t capacity) {
     if (Process32First(snapshot, &entry)) {
         do {
             if (entry.th32ProcessID == pid) {
-                strncpy(out, entry.szExeFile, capacity - 1);
-                out[capacity - 1] = '\0';
-                found = true;
+                // The snapshot name is wide when UNICODE is defined.
+                const int narrow = WideCharToMultiByte(CP_UTF8, 0, entry.szExeFile, -1,
+                                                       out, (int)capacity, nullptr, nullptr);
+                found = narrow > 0;
                 break;
             }
         } while (Process32Next(snapshot, &entry));

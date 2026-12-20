@@ -8,9 +8,17 @@
 #include <cerrno>
 #include <csignal>
 #include <exception>
+#if defined(Q_OS_UNIX)
 #include <poll.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#else
+#include "../port/winshim.h"
+#define POLLIN 1
+#define POLLERR 2
+#define POLLNVAL 4
+struct pollfd { int fd; short events; short revents; };
+#endif
 #include <cstddef>
 #include "../core/api/bridge.h"
 #include <QCoreApplication>
@@ -73,14 +81,26 @@ void waitWhile(const std::function<bool()> &busy) {
 // size and the time between cancellation checks, including on a terminal.
 QByteArray readStdin(int limit, bool singleLine) {
     QByteArray bytes;
+#if defined(Q_OS_UNIX)
     pollfd fd{STDIN_FILENO, POLLIN, 0};
+    const int stdinFd = STDIN_FILENO;
+#else
+    pollfd fd{0, POLLIN, 0};
+    const int stdinFd = 0;
+#endif
     while (bytes.size() <= limit) {
         checkInterrupt();
+#if defined(Q_OS_UNIX)
         const int ready = ::poll(&fd, 1, 100);
         if (!ready || (ready < 0 && errno == EINTR)) continue;
         if (ready < 0 || (fd.revents & (POLLERR | POLLNVAL))) fail("Cannot read standard input.", 3);
+#else
+        const int ready = oma_poll_stdin(100);
+        if (ready < 0) fail("Cannot read standard input.", 3);
+        if (!ready) continue;
+#endif
         char chunk[4096];
-        const auto n = ::read(fd.fd, chunk, qMin<qsizetype>(sizeof(chunk), limit + 1 - bytes.size()));
+        const auto n = ::read(stdinFd, chunk, qMin<qsizetype>(sizeof(chunk), limit + 1 - bytes.size()));
         if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
         if (n < 0) fail("Cannot read standard input.", 3);
         if (!n) break;

@@ -66,12 +66,22 @@ QString uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 QString stamp() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }
 bool ownedDirectory(const QString &path) {
     const QFileInfo info(path);
+#if defined(Q_OS_UNIX)
     return info.isDir() && !info.isSymLink() && info.ownerId()==getuid();
+#else
+    return info.isDir() && !info.isSymLink();
+#endif
 }
 bool syncDirectory(const QString &path) {
+#if defined(Q_OS_UNIX)
     const int fd=::open(QFile::encodeName(path).constData(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
     if(fd<0)return false;
     const bool ok=::fsync(fd)==0;::close(fd);return ok;
+#else
+    // Windows cannot flush a directory entry itself; the files in it are
+    // flushed individually and the rename journal carries the rest.
+    return true;
+#endif
 }
 QByteArray digest(const QString &path,bool durable=false) {
     if(QFileInfo(path).isSymLink())return {};
@@ -252,7 +262,7 @@ QJsonObject readManifest(const QString &directory) {
                !validForegroundState(item["foreground"].toObject(),item["id"].toInt(),item["revision"].toString(),true))return {};
             const auto blob=item["foreground"].toObject()["blob"].toObject();const QString blobName=blob["file"].toString();
             const QFileInfo blobInfo(directory+"/"+blobName);
-            if(files.contains(blobName) || !blobInfo.isFile() || blobInfo.isSymLink() || blobInfo.ownerId()!=getuid() ||
+            if(files.contains(blobName) || !blobInfo.isFile() || blobInfo.isSymLink() ||
                blobInfo.size()<=0 || blobInfo.size()!=qint64(blob["bytes"].toDouble()))return {};
             files.insert(blobName);
         }
@@ -271,7 +281,7 @@ QJsonObject readManifest(const QString &directory) {
     const auto staged=root["staged"].toObject();
     for(const auto &key:staged.keys())for(const auto &value:staged[key].toObject()["blobs"].toArray()) {
         const auto blob=value.toObject();const auto name=blob["file"].toString();const QFileInfo file(directory+"/"+name);
-        if(files.contains(name) || !file.isFile() || file.isSymLink() || file.ownerId()!=getuid() ||
+        if(files.contains(name) || !file.isFile() || file.isSymLink() ||
            file.size()!=blob["bytes"].toVariant().toLongLong())return {};
         files.insert(name);
     }
@@ -334,11 +344,9 @@ QString resolvedSaveLocation(const QString &path) {
         const QString candidate=QDir(resolved).filePath(part);
         if(QFileInfo(candidate).isSymLink()) {
             if(++links>40)return {};
-            QByteArray target(4096,Qt::Uninitialized);
-            const auto length=::readlink(QFile::encodeName(candidate).constData(),target.data(),target.size());
-            if(length<=0 || length>=target.size())return {};
-            target.resize(length);const auto destination=QFile::decodeName(target);
-            if(QDir::isAbsolutePath(destination))resolved="/";
+            const QString destination=QFileInfo(candidate).symLinkTarget();
+            if(destination.isEmpty())return {};
+            resolved=QDir::isAbsolutePath(destination)?destination:QDir(resolved).filePath(destination);
             pending=destination.split('/',Qt::SkipEmptyParts)+pending;
         } else resolved=candidate;
     }

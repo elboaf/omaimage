@@ -61,7 +61,11 @@ QJsonObject manageSkill(Action action)
     const bool unlink = action == Action::Unlink;
     QJsonObject result{{"command", "skill"}, {"skill", guide}, {"disabled", disabled}};
     int code = 0;
+#if defined(Q_OS_UNIX)
     if ((link || unlink) && geteuid() == 0) {
+#else
+    if (false) {
+#endif
         code = 2;
         result["error"] = "Run skill registration as your desktop user.";
     } else if (!unlink && (!QFileInfo(guide).isFile() || !QFileInfo(guide).isReadable())) {
@@ -78,7 +82,11 @@ QJsonObject manageSkill(Action action)
             // Create without replacement, even if another installer just ran.
             if (link && !info.isSymLink() && !info.exists()) {
                 if (QDir().mkpath(place))
+#if defined(Q_OS_UNIX)
                     ::symlink(QFile::encodeName(folder).constData(), QFile::encodeName(path).constData());
+#else
+                    QFile::copy(guide, path); // no symlink privilege assumed
+#endif
                 info.refresh();
             } else if (unlink && ours()) {
                 QFile::remove(path);
@@ -117,7 +125,11 @@ QJsonObject manageSkill(Action action)
 
 void registerInstalledAgentSkill()
 {
+#if defined(Q_OS_UNIX)
     if (geteuid() == 0 || !QCoreApplication::applicationDirPath().endsWith("/libexec/omaimage")) return;
+#else
+    if (!QCoreApplication::applicationDirPath().endsWith("/libexec/omaimage", Qt::CaseInsensitive)) return;
+#endif
     const QSettings settings;
     if (settings.value("agentSkill/disabled", false).toBool() ||
         settings.value("agentSkill/registered").toString() == skillFolder()) return;

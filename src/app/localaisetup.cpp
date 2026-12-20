@@ -1,3 +1,4 @@
+#include "processcontain.h"
 #include "localaisetup.h"
 #include "sam3worker.h"
 #include <QCoreApplication>
@@ -39,10 +40,15 @@ QString installer() {
 }
 
 void signalWorker(QProcess &process, int signal) {
+#if defined(Q_OS_UNIX)
     const auto pid = process.processId();
     if (pid > 1 && ::getpgid(pid) == pid) ::kill(-pid, signal);
     else if (signal == SIGTERM) process.terminate();
     else process.kill();
+#else
+    if (signal == SIGTERM) terminateTree(process);
+    else killTree(process);
+#endif
 }
 } // namespace
 
@@ -53,8 +59,7 @@ LocalAiSetup::LocalAiSetup(QObject *parent) : QObject(parent) {
     const auto args = QCoreApplication::arguments();
     if (firstRun && args.size() > 1 && !args[1].startsWith('-'))
         settings.setValue("ai/setupSeen", false); // Offer on the next empty launch.
-    process.setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession |
-                                     QProcess::UnixProcessFlag::CloseFileDescriptors);
+    containProcess(&process);
     process.setStandardErrorFile(QProcess::nullDevice());
     connect(&process, &QProcess::started, this, [this] {
         if (cancelled) signalWorker(process, SIGTERM);
@@ -74,7 +79,7 @@ LocalAiSetup::~LocalAiSetup() {
     if (process.state() == QProcess::NotRunning) return;
     signalWorker(process, SIGTERM);
     if (!process.waitForFinished(3000)) {
-        signalWorker(process, SIGKILL);
+        killTree(process);
         process.waitForFinished(1000);
     }
 }
@@ -197,7 +202,7 @@ void LocalAiSetup::cancel() {
     if (process.state() == QProcess::Running) signalWorker(process, SIGTERM);
     const auto pid = process.processId();
     QTimer::singleShot(4000, this, [this, pid] {
-        if (cancelled && (!pid || process.processId() == pid)) signalWorker(process, SIGKILL);
+        if (cancelled && (!pid || process.processId() == pid)) killTree(process);
     });
     emit changed();
 }
