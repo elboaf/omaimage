@@ -116,12 +116,19 @@ trap "rm -f '$staging/$app' '$staging/$gpu'; rmdir '$staging'" EXIT
 # qmake changes LFLAGS when switching between development and packaging.
 # The generated target only depends on objects, so force just the final
 # link when the flags differ from the last successfully published binary.
-link_flags=$(grep -E '^LFLAGS[[:space:]]*=' Makefile)
+link_flags=$(grep -E '^LFLAGS[[:space:]]*=' Makefile || true)
 relink=()
 if [[ "$(cat .omaimage-link-flags 2>/dev/null || :)" != "$link_flags" ]]; then
   relink=(--eval='.PHONY: omaimage')
 fi
-make -j"$JOBS" "${relink[@]}" TARGET="$staging/$app"
+if [ "$win32" = 1 ]; then
+  # Windows qmake defaults to debug_and_release: the single-target override
+  # does not exist there. Build the Release tree and publish from it.
+  make -f Makefile.Release -j"$JOBS" release/omaimage.exe
+  cp -f "$OUT/release/omaimage.exe" "$staging/omaimage.exe"
+else
+  make -j"$JOBS" "${relink[@]}" TARGET="$staging/$app"
+fi
 if [ -f "$gpu_src" ] && ! cmp -s "$gpu_src" "$OUT/$gpu"; then
   install -m755 "$gpu_src" "$staging/$gpu"
   mv -f "$staging/$gpu" "$OUT/$gpu"
