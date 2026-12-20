@@ -81,7 +81,7 @@ static QJsonObject inventory() {
         const auto row = entry.toMap();
         QStringList tools{"generate"};
         if (row["edit"].toBool()) tools << "edit" << "extend";
-        add(row["id"].toString(), row["name"].toString(), "omarchy", state(row), tools,
+        add(row["id"].toString(), row["name"].toString(), "server", state(row), tools,
             QJsonObject::fromVariantMap(row));
     }
     if (!setup.problem().isEmpty()) messages << setup.problem();
@@ -89,7 +89,7 @@ static QJsonObject inventory() {
     return {{"models", models},
             {"message", messages.join('\n')},
             {"sam3Status", setup.problem()},
-            {"omarchyStatus", controller.catalogMessage()}};
+            {"serverStatus", controller.catalogMessage()}};
 }
 
 static void inspect(LocalAiSetup &setup) {

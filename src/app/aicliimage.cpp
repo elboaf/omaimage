@@ -120,7 +120,7 @@ static void generate(const Arguments &a, QJsonObject &result) {
             const auto seed = a.integer("seed", QRandomGenerator::global()->bounded(2147483647), 0, 2147483646);
             options["seed"] = seed;
             result["seed"] = seed;
-            result["backend"] = row["vulkan"].toBool() ? "Vulkan" : model.contains("-cuda") ? "CUDA" : "Omarchy";
+            result["backend"] = row["vulkan"].toBool() ? "Vulkan" : model.contains("-cuda") ? "CUDA" : "Server";
         }
         checkInterrupt();
         controller.startLocal(a.command, model, text, options);

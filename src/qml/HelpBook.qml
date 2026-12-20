@@ -875,27 +875,27 @@ QtObject {
                 },
                 {
                     title: qsTr("Local AI Setup"),
-                    keywords: qsTr("install model models flux klein flux.2 z-image zimage turbo omarchy recipe recipes generate prompt sam3 sam 3 token download gpu"),
-                    summary: qsTr("Add optional models. FLUX.2 Klein 4B and Z-Image Turbo make and change pictures from a prompt and are installed as Omarchy AI recipes. SAM 3 selects objects by description. Selection by click or box, AI Fill, AI Upscale and AI Extend with LaMa are already included."),
+                    keywords: qsTr("install model models flux klein flux.2 z-image zimage turbo server sd.cpp sdserver recipe recipes generate prompt sam3 sam 3 token download gpu"),
+                    summary: qsTr("Add optional models. FLUX.2 Klein 4B and Z-Image Turbo make and change pictures from a prompt through a stable-diffusion.cpp image server. SAM 3 selects objects by description. Selection by click or box, AI Fill, AI Upscale and AI Extend with LaMa are already included."),
                     steps: [
                         qsTr("Open Help → Local AI Setup. The top panel lists the included tools. Below it are SAM 3 and Image generation."),
-                        qsTr("To make or change pictures with a prompt, look under Image generation. FLUX.2 Klein 4B generates, edits and extends. Z-Image Turbo generates. Each one is an Omarchy AI recipe, which installs the model and the software that runs it on your graphics card."),
-                        qsTr("Choose Install beside the model. The button shows the download size. Omarchy's model manager does the download and may ask for permission to install system packages. You can keep editing."),
+                        qsTr("To make or change pictures with a prompt, look under Image generation. FLUX.2 Klein 4B generates, edits and extends. Z-Image Turbo generates. OmaImage talks to a stable-diffusion.cpp server, which owns the model files and the graphics processing."),
+                        qsTr("Open Preferences and set the Server address, for example http://192.168.1.10:8080, plus the server token if it needs one. To run a server on this computer instead, turn on the local server option and point it at your sd-server command and model folder."),
                         qsTr("Choose Refresh to check progress. When the model shows Installed, use File → Generate Image, Filter → Edit with Prompt or Image → AI Extend."),
                         qsTr("To select objects by description, choose Set Up SAM 3, then Open SAM 3 Page. Sign in, review the model terms and request access."),
                         qsTr("Once approved, use a saved login or create a read token for facebook/sam3 and paste it into the masked field. OmaImage does not save it."),
                         qsTr("Choose Download and Install. Keep OmaImage open until setup finishes. Use Verify to check an installed model offline.")
                     ],
                     example: {
-                        title: qsTr("Install FLUX.2 Klein from the terminal"),
+                        title: qsTr("Point OmaImage at an sd.cpp server"),
                         steps: [
-                            qsTr("Run omarchy models list to see the recipes that fit this computer. Image recipe IDs begin with flux2-klein-4b or z-image-turbo."),
-                            qsTr("Run omarchy models use best image for the recommended image model, or omarchy models use followed by a recipe ID from the list."),
-                            qsTr("Return to Help → Local AI Setup and choose Refresh. The model shows Installed and File → Generate Image is ready.")
+                            qsTr("Start your stable-diffusion.cpp server and note its address, for example http://192.168.1.10:8080."),
+                            qsTr("In Preferences, paste the address into Server address and the token if the server requires one. Choose OK."),
+                            qsTr("Open Help → Local AI Setup and choose Refresh. The server's models appear and File → Generate Image is ready.")
                         ]
                     },
                     tips: [
-                        qsTr("No models under Image generation? Image recipes need Omarchy's model manager and a compatible graphics card. Install the manager with omarchy pkg add omarchy-local-ai, choose Automatic in Performance settings, then choose Refresh."),
+                        qsTr("No models under Image generation? Set the Server address in Preferences, check the address and token, then choose Refresh. The models come from the server, not from OmaImage."),
                         qsTr("Already have the SAM 3 files? In Set Up SAM 3 click Choose Folder, select your approved model files and choose Install from Folder. The runtime may still need a download."),
                         qsTr("The first empty launch offers setup. Continue to Editor skips downloads. The terminal command omaimage --setup-ai opens this dialog."),
                         qsTr("You can skip setup and return to it later from Help or Performance preferences.")

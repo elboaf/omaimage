@@ -114,9 +114,18 @@ pro file gains `win32:` blocks for library names, no rpath, no
    path (the plugins live in the MSYS2 tree, not beside the exe — the app
    now appends `ucrt64/share/qt6/qml` unless a launcher set `QML_IMPORT_PATH`)
    and the SVG image plugin (`qt6-svg`, needed by the inline SVG icons).
-3. **M3 — diffusion**: native sd-server bridge (de-omarchied `omarchy.py`
-   replacement) with a models directory; generate/edit/extend working against
-   local sd.cpp recipes.
+3. **M3 — diffusion**: native server bridge. `src/core/worker/sdserver.py`
+   replaces `omarchy.py`: no omarchy CLI, no Podman, no keyfile. The server
+   configuration (remote `sd.cpp` URL + optional bearer token, or a local
+   `sd-server` command + model folder) lives in QSettings under
+   `assist/server/*`, is written by Preferences, and travels to the bridge as
+   a private `.server.json` in the job folder. Catalog (`list`), `verify`,
+   `install` (reports catalog state only) and `generate` (polls `/sdcpp/v1`
+   `img_gen` with progress + cooperative cancel) are implemented.
+   **Done**: bridge logic unit-tested on Windows (trailing-slash URLs,
+   unreachable servers, local-only mode), the app builds and launches with the
+   new Preferences section. A live generation run needs a reachable sd.cpp
+   server — bring-up left to the user's server address.
 4. **M4 — packaging**: `windeployqt` bundle + installer; SAM 3 bring-up
    (`venv/Scripts/python.exe`, Windows torch pins).
 

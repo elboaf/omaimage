@@ -49,11 +49,22 @@ Popup {
             else { dlg.scratchFolders = dlg.scratchFolders.concat([path]); dlg.scratchError = "" }
         }
     }
+    D.FolderDialog {
+        id: serverModelPicker
+        title: qsTr("Choose the local server's model folder")
+        onAccepted: dlg.serverModels = selectedFolder
+    }
     property int threads: 4
     property int checkerSize: 1
     property int checkerTone: 1
     property int rulerUnit: 0
     property string gpuMode: "auto"
+    // Staged image server settings (applied through Engine on OK).
+    property string serverUrl: ""
+    property string serverToken: ""
+    property bool serverLocal: false
+    property string serverCommand: ""
+    property string serverModels: ""
 
     readonly property var interpNames: [qsTr("Nearest Neighbor"), qsTr("Bilinear"), qsTr("Bicubic"), qsTr("NoHalo"), qsTr("LoHalo")]
     readonly property var densityNames: [qsTr("Compact"), qsTr("Normal"), qsTr("Comfortable")]
@@ -76,6 +87,11 @@ Popup {
         checkerTone = Engine.prefCheckerTone
         rulerUnit = Engine.prefRulerUnit
         gpuMode = Graphics.preference
+        serverUrl = Engine.serverUrl
+        serverToken = Engine.serverToken
+        serverLocal = Engine.serverLocal
+        serverCommand = Engine.serverCommand
+        serverModels = Engine.serverModels
         shortcutsBefore = null
         open()
         body.forceActiveFocus()
@@ -94,6 +110,11 @@ Popup {
         Engine.prefCheckerTone = checkerTone
         Engine.prefRulerUnit = rulerUnit
         Graphics.preference = gpuMode
+        Engine.serverUrl = serverUrl
+        Engine.serverToken = serverToken
+        Engine.serverLocal = serverLocal
+        Engine.serverCommand = serverCommand
+        Engine.serverModels = serverModels
         shortcutsBefore = null
         close()
     }
@@ -320,6 +341,71 @@ Popup {
                         }
                         DlgButton { objectName: "prefScratchAdd"; label: qsTr("Add scratch folder…"); onClicked: scratchPicker.open() }
                         Hint { text: dlg.scratchError; visible: text.length>0; color: Theme.textPrimary }
+                        Section { text: qsTr("Image server") }
+                        Hint { text: qsTr("Generate and edit images through a stable-diffusion.cpp server. Set its address, or start a local server from your model folder.") }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.s2
+                            Text { Layout.preferredWidth: 130; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fsLabel; text: qsTr("Server address") }
+                            EntryField {
+                                objectName: "prefServerUrl"; Layout.preferredWidth: 260
+                                placeholderText: "http://host:8080"; placeholderTextColor: Theme.textMuted
+                                color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fsLabel; selectByMouse: true
+                                text: dlg.serverUrl
+                                onEditingFinished: dlg.serverUrl = text
+                                background: Rectangle { color: Theme.controlBg; radius: Theme.rControl; implicitHeight: Theme.hControl }
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.s2
+                            Text { Layout.preferredWidth: 130; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fsLabel; text: qsTr("Server token") }
+                            EntryField {
+                                objectName: "prefServerToken"; Layout.preferredWidth: 260
+                                echoMode: TextInput.Password; placeholderTextColor: Theme.textMuted
+                                color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fsLabel; selectByMouse: true
+                                text: dlg.serverToken
+                                onEditingFinished: dlg.serverToken = text
+                                background: Rectangle { color: Theme.controlBg; radius: Theme.rControl; implicitHeight: Theme.hControl }
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                        Toggle {
+                            objectName: "prefServerLocal"; label: qsTr("Start a local server when no address is set")
+                            checked: dlg.serverLocal; onToggled: dlg.serverLocal = checked
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.s2
+                            Text { Layout.preferredWidth: 130; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fsLabel; text: qsTr("Local command") }
+                            EntryField {
+                                objectName: "prefServerCommand"; Layout.preferredWidth: 260
+                                placeholderText: qsTr("sd-server"); placeholderTextColor: Theme.textMuted
+                                color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fsLabel; selectByMouse: true
+                                text: dlg.serverCommand
+                                onEditingFinished: dlg.serverCommand = text
+                                enabled: dlg.serverLocal
+                                background: Rectangle { color: Theme.controlBg; radius: Theme.rControl; implicitHeight: Theme.hControl }
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.s2
+                            Text { Layout.preferredWidth: 130; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fsLabel; text: qsTr("Model folder") }
+                            EntryField {
+                                objectName: "prefServerModels"; Layout.preferredWidth: 260
+                                placeholderText: qsTr("folder with model files"); placeholderTextColor: Theme.textMuted
+                                color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fsLabel; selectByMouse: true
+                                text: dlg.serverModels
+                                onEditingFinished: dlg.serverModels = text
+                                enabled: dlg.serverLocal
+                                background: Rectangle { color: Theme.controlBg; radius: Theme.rControl; implicitHeight: Theme.hControl }
+                            }
+                            DlgButton { label: qsTr("Choose…"); enabled: dlg.serverLocal; onClicked: serverModelPicker.open() }
+                            Item { Layout.fillWidth: true }
+                        }
                         Section { text: qsTr("Disk cache") }
                         SliderField {
                             objectName: "prefDiskCacheBudget"

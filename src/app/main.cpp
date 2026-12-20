@@ -253,6 +253,12 @@ class Engine : public QObject {
     Q_PROPERTY(int prefCheckerSize READ prefCheckerSize WRITE setPrefCheckerSize NOTIFY prefsChanged)
     Q_PROPERTY(int prefCheckerTone READ prefCheckerTone WRITE setPrefCheckerTone NOTIFY prefsChanged)
     Q_PROPERTY(int prefRulerUnit READ prefRulerUnit WRITE setPrefRulerUnit NOTIFY prefsChanged)
+    // Image server (sd.cpp /sdcpp/v1): remote URL + token, or a local server.
+    Q_PROPERTY(QString serverUrl READ serverUrl WRITE setServerUrl NOTIFY prefsChanged)
+    Q_PROPERTY(QString serverToken READ serverToken WRITE setServerToken NOTIFY prefsChanged)
+    Q_PROPERTY(bool serverLocal READ serverLocal WRITE setServerLocal NOTIFY prefsChanged)
+    Q_PROPERTY(QString serverCommand READ serverCommand WRITE setServerCommand NOTIFY prefsChanged)
+    Q_PROPERTY(QString serverModels READ serverModels WRITE setServerModels NOTIFY prefsChanged)
     Q_PROPERTY(int bucketFillMode READ bucketFillMode WRITE setBucketFillMode NOTIFY brushChanged)
     // Shape tool: what the next drag makes (0 rectangle, 1 ellipse) and how
     Q_PROPERTY(bool penActive READ penActive NOTIFY pathsChanged)
@@ -1589,6 +1595,30 @@ private:
         QSettings s; s.setValue(QStringLiteral("prefs/") + QLatin1String(key), v);
         emit prefsChanged();
     }
+    // Image server settings live under assist/server (the bridge reads the
+    // same keys when it prepares a job).
+    QString serverSetting(const char *key, const QString &fallback = QString()) const {
+        return QSettings().value(QStringLiteral("assist/server/") + QLatin1String(key), fallback).toString();
+    }
+    void serverStore(const char *key, const QString &value) {
+        if (m_prefsLoading) return;
+        QSettings().setValue(QStringLiteral("assist/server/") + QLatin1String(key), value);
+        emit prefsChanged();
+    }
+    QString serverUrl() const { return serverSetting("url"); }
+    void setServerUrl(const QString &v) { serverStore("url", v.trimmed()); }
+    QString serverToken() const { return serverSetting("token"); }
+    void setServerToken(const QString &v) { serverStore("token", v.trimmed()); }
+    bool serverLocal() const { return QSettings().value("assist/server/local", false).toBool(); }
+    void setServerLocal(bool v) {
+        if (m_prefsLoading) return;
+        QSettings().setValue("assist/server/local", v);
+        emit prefsChanged();
+    }
+    QString serverCommand() const { return serverSetting("command"); }
+    void setServerCommand(const QString &v) { serverStore("command", v.trimmed()); }
+    QString serverModels() const { return serverSetting("models"); }
+    void setServerModels(const QString &v) { serverStore("models", v.trimmed()); }
 public:
 
     // Paragraph + spacing (engine enum order for justify: 0 left,

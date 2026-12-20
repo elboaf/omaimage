@@ -39,13 +39,32 @@ struct AssistController::State {
 
     bool bridge(QProcess &p, const QStringList &args) {
         if (!tools.isValid()) return false;
-        const auto script = tools.filePath("omarchy.py");
-        if (!QFileInfo::exists(script) && !QFile::copy(":/selection/omarchy.py", script)) return false;
+        const auto script = tools.filePath("sdserver.py");
+        if (!QFileInfo::exists(script) && !QFile::copy(":/selection/sdserver.py", script)) return false;
+        // The server configuration travels as a private file in the job
+        // folder (or the tools folder for catalog queries), never as a
+        // command argument or environment value.
+        QSettings settings;
+        QString url = settings.value("assist/server/url").toString().trimmed();
+        if (!url.isEmpty() && !url.endsWith('/')) url += '/';
+        const QString token = settings.value("assist/server/token").toString();
+        const bool local = settings.value("assist/server/local", false).toBool();
+        const QString command = settings.value("assist/server/command").toString().trimmed();
+        const QString models = settings.value("assist/server/models").toString().trimmed();
+        QJsonObject config{{"url", url}, {"token", token}, {"local", local},
+                            {"command", command}, {"models", models}};
+        const QString configPath = p.workingDirectory().isEmpty()
+            ? tools.filePath(".server.json") : p.workingDirectory() + "/.server.json";
+        QFile file(configPath);
+        const auto bytes = QJsonDocument(config).toJson(QJsonDocument::Compact);
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.flush()) return false;
+        file.close();
         QProcessEnvironment env;
         env.insert("PATH", helperPath());
         env.insert("LANG", "C.UTF-8");
         for (const char *key : {"HOME", "USER", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_DATA_HOME",
-                                "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"}) {
+                                "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "USERPROFILE", "APPDATA",
+                                "LOCALAPPDATA"}) {
             if (qEnvironmentVariableIsSet(key)) env.insert(key, qEnvironmentVariable(key));
         }
         p.setProcessEnvironment(env);
@@ -117,13 +136,16 @@ AssistController::AssistController(QObject *parent) : QObject(parent), state(std
         auto &s = *state;
         const auto data = QJsonDocument::fromJson(s.catalog.readAllStandardOutput()).object();
         s.searching = false;
+        const QString url = QSettings().value("assist/server/url").toString().trimmed();
         if (!code && status == QProcess::NormalExit && data["models"].isArray()) {
             s.catalogOk = true;
             s.models = data["models"].toArray().toVariantList();
             s.catalogMessage = data["message"].toString();
-            if (s.models.isEmpty()) s.catalogMessage = tr("No local image recipes fit this computer.");
+            if (s.models.isEmpty()) s.catalogMessage = url.isEmpty()
+                ? tr("No image server is configured. Set one in Preferences.")
+                : tr("The image server listed no compatible models.");
         } else {
-            s.catalogMessage = data["error"].toString(tr("Could not read the model manager."));
+            s.catalogMessage = data["error"].toString(tr("Could not read the image server."));
         }
         emit catalogChanged();
     });
@@ -193,9 +215,12 @@ void AssistController::query(const QStringList &arguments) {
     s.catalogOk = false;
     s.catalogMessage.clear();
     s.searching = true;
+    // The catalog runs in the tools folder; bridge() writes .server.json
+    // beside the script there when no working directory is set.
+    s.catalog.setWorkingDirectory(s.tools.path());
     if (!s.bridge(s.catalog, arguments)) {
         s.searching = false;
-        s.catalogMessage = tr("Could not prepare the local model helper.");
+        s.catalogMessage = tr("Could not prepare the image server helper.");
     }
     emit catalogChanged();
 }
@@ -410,6 +435,9 @@ void AssistController::runLocal(bool cpu) {
         }
         p->closeWriteChannel();
     } else {
+        // The bridge reads .server.json from its working directory; write it
+        // there before starting (bridge() falls back to the tools folder when
+        // no working directory is set yet, which is the catalog case).
         p->setWorkingDirectory(s.dir->path());
         if (!s.bridge(*p, {"generate"})) {
             s.stop();
