@@ -32,6 +32,14 @@ if (-not $SkipQt) {
     if ($LASTEXITCODE -ne 0) { Get-Content $deployLog -Tail 8 | Write-Host; throw 'windeployqt failed' }
 }
 
+Write-Host '== MSVC runtime (needed by the MSVC-built onnxruntime.dll)'
+$vcrt = Join-Path $RepoRoot 'vendor\win\crt'
+if (Test-Path $vcrt) {
+    Copy-Item (Join-Path $vcrt '*.dll') $Out -Force
+} else {
+    Write-Warning 'vendor\win\crt is missing; run the CRT fetch in tools\setup-windows.ps1'
+}
+
 Write-Host '== UCRT64 dependency DLLs (resolved from the import table)'
 $deployed = @(Get-ChildItem $Out -Filter '*.dll' | ForEach-Object Name)
 foreach ($pass in 1..3) {

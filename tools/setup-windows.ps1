@@ -72,7 +72,30 @@ if (-not $SkipPackages) {
     Write-Host '   Packages ready.'
 }
 
-# ---- 3. ONNX Runtime --------------------------------------------------------
+# ---- 3. MSVC CRT runtime (ONNX Runtime is MSVC-built) -----------------------
+$VcrtDir = Join-Path $VendorDir 'vcrt'
+$VcrtPackages = @{
+    'ntvlibs.msvcp.msvcp140.runtime.win-x64'       = '14.52.37029'
+    'ntvlibs.msvcp.msvcp140_1.runtime.win-x64'     = '14.52.37029'
+    'ntvlibs.msvcp.vcruntime140.runtime.win-x64'   = '14.52.37029'
+    'ntvlibs.msvcp.vcruntime140_1.runtime.win-x64' = '14.52.37029'
+}
+$HaveVcrt = Test-Path (Join-Path $VcrtDir 'msvcp140.dll')
+if (-not $HaveVcrt -and -not $SkipRuntime) {
+    Write-Host '== Fetching the MSVC CRT runtime DLLs'
+    New-Item -ItemType Directory -Force -Path $VcrtDir | Out-Null
+    foreach ($id in $VcrtPackages.Keys) {
+        $version = $VcrtPackages[$id]
+        $lower = $id.ToLower()
+        $pkg = Join-Path $env:TEMP "$lower.nupkg"
+        Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$lower/$version/$lower.$version.nupkg" -OutFile $pkg
+        Expand-Archive $pkg -DestinationPath "$env:TEMP\$lower" -Force
+        Copy-Item (Join-Path "$env:TEMP\$lower" 'runtimes\win-x64\native\*.dll') $VcrtDir -Force
+        Remove-Item $pkg, "$env:TEMP\$lower" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# ---- 4. ONNX Runtime --------------------------------------------------------
 if (-not $SkipRuntime) {
     if (Test-Path (Join-Path $OnnxDir 'lib\onnxruntime.dll')) {
         Write-Host "== ONNX Runtime $OnnxVersion already vendored"
