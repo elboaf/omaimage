@@ -26,9 +26,14 @@ if (-not (Test-Path (Join-Path $Out 'omaimage.exe'))) {
 if (-not $SkipQt) {
     Write-Host '== windeployqt'
     $deployLog = Join-Path $env:TEMP 'omaimage-windeployqt.log'
+    # windeployqt writes benign warnings (dxcompiler missing) to stderr; with
+    # ErrorActionPreference=Stop, PowerShell 5.1 would turn that into a
+    # terminating NativeCommandError even on success.
+    $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     & (Join-Path $Ucrt64Bin 'windeployqt6.exe') (Join-Path $Out 'omaimage.exe') `
         --no-compiler-runtime --no-translations --no-system-d3d-compiler `
         --qmldir (Join-Path $RepoRoot 'src\qml') *> $deployLog
+    $ErrorActionPreference = $prevEap
     if ($LASTEXITCODE -ne 0) { Get-Content $deployLog -Tail 8 | Write-Host; throw 'windeployqt failed' }
 }
 

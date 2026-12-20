@@ -29,7 +29,12 @@ $log = Join-Path $RepoRoot 'build\win\build.log'
 New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
 
 Write-Host "== Building OmaImage (log: $log)"
+# cmake/qmake write benign warnings to stderr; with ErrorActionPreference=Stop,
+# PowerShell 5.1 turns the first stderr line into a terminating error even when
+# the build succeeds. Run the child with Continue and judge by exit code.
+$prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
 & $Bash -lc "export PATH=/ucrt64/bin:/usr/bin PKG_CONFIG_PATH=/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig MSYSTEM=UCRT64; cd '$RepoMsys' && bin/build-core $argList" *> $log
 $code = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
 Get-Content $log -Tail 40 | Write-Host
 if ($code -ne 0) { throw "build failed (exit $code). See $log" }

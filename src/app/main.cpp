@@ -2919,6 +2919,30 @@ int main(int argc, char **argv)
     });
     QObject::connect(&documents,&DocumentActions::quitApproved,&app,[&] {normalCloseApproved=true;});
     QQmlApplicationEngine qml;
+    // Windows: the QML plugins live in the MSYS2 tree the build links against
+    // (ucrt64/share/qt6/qml), not next to the executable. windeployqt copies
+    // them into build/core/qml, but a development run straight from the build
+    // tree needs the import path explicitly. Append (never override) so a
+    // QML_IMPORT_PATH set by the launcher still wins precedence.
+    if (!qEnvironmentVariableIsEmpty("QML_IMPORT_PATH") || !qEnvironmentVariableIsEmpty("QML2_IMPORT_PATH")) {
+        // Launcher already configured imports; leave them alone.
+    } else {
+        QString qmlDir;
+        const QString exeDir = QCoreApplication::applicationDirPath();
+        // build/core/omaimage.exe -> <msys2>/ucrt64/share/qt6/qml when the
+        // toolchain sits at build/win/msys64 or a known toolkit location.
+        for (const QString &candidate : {
+                 exeDir + QStringLiteral("/../../build/win/msys64/ucrt64/share/qt6/qml"),
+                 QStringLiteral("C:/msys64/ucrt64/share/qt6/qml"),
+                 QStringLiteral("C:/Users/WDAGUtilityAccount/Desktop/toolkit/msys64/ucrt64/share/qt6/qml") }) {
+            if (QDir(candidate).exists()) { qmlDir = QDir(candidate).absolutePath(); break; }
+        }
+        if (!qmlDir.isEmpty()) {
+            auto imports = qml.importPathList();
+            imports.append(qmlDir);
+            qml.setImportPathList(imports);
+        }
+    }
     qml.rootContext()->setContextProperty("OmaAssetPath",QUrl::fromLocalFile(
         omaResourcePath("assets",QStringLiteral(OMAIMAGE_QML_DIR "/../../assets"))).toString());
     qml.rootContext()->setContextProperty("Colour", &colour);

@@ -108,7 +108,12 @@ pro file gains `win32:` blocks for library names, no rpath, no
    (catalog reports none installed).
 2. **M2 — runs**: smoke launch in the sandbox; document open/edit/save;
    AI Fill, AI Upscale, SAM 2 selection verified against the shipped
-   `onnxruntime.dll`.
+   `onnxruntime.dll`. **Done**: the GUI launches in the sandbox and the full
+   editor renders (title bar, tool column, colour/layers panels, status bar).
+   Two Windows-only runtime gaps were fixed to get there: the QML import
+   path (the plugins live in the MSYS2 tree, not beside the exe — the app
+   now appends `ucrt64/share/qt6/qml` unless a launcher set `QML_IMPORT_PATH`)
+   and the SVG image plugin (`qt6-svg`, needed by the inline SVG icons).
 3. **M3 — diffusion**: native sd-server bridge (de-omarchied `omarchy.py`
    replacement) with a models directory; generate/edit/extend working against
    local sd.cpp recipes.

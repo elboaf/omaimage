@@ -55,6 +55,7 @@ $Packages = @(
     'mingw-w64-ucrt-x86_64-ninja', 'make', 'autoconf', 'automake', 'libtool',
     'mingw-w64-ucrt-x86_64-qt6-base', 'mingw-w64-ucrt-x86_64-qt6-shadertools',
     'mingw-w64-ucrt-x86_64-qt6-imageformats', 'mingw-w64-ucrt-x86_64-qt6-declarative',
+    'mingw-w64-ucrt-x86_64-qt6-svg',
     'mingw-w64-ucrt-x86_64-opencv', 'mingw-w64-ucrt-x86_64-opencolorio',
     'mingw-w64-ucrt-x86_64-openexr', 'mingw-w64-ucrt-x86_64-lensfun',
     'mingw-w64-ucrt-x86_64-libjxl', 'mingw-w64-ucrt-x86_64-lcms2',
