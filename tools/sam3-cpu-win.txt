@@ -1,0 +1,30 @@
+# SAM 3 runtime pins for Windows (x64), Python 3.12.
+#
+# The Linux locks (sam3-<backend>.txt) pair torch==2.9.0+<backend> wheels from
+# the PyTorch index with the extra Linux-only dependency packages. On Windows
+# the same variant wheels exist, but their dependency metadata differs:
+#
+#   cpu    torch/torchvision +cpu wheels from download.pytorch.org/whl/cpu.
+#          Same pure dependency set as Linux (filelock, typing-extensions,
+#          sympy, networkx, jinja2, fsspec, setuptools) - all already pinned
+#          in sam3-requirements.txt. No extra packages.
+#
+#   nvidia torch/torchvision +cu130 wheels bundle the CUDA runtime DLLs inside
+#          the wheel; the Linux nvidia-*-cu13 packages are NOT dependencies on
+#          Windows, so this file pins only torch and torchvision. Requires an
+#          NVIDIA driver with CUDA 13 support.
+#
+#   intel  torch +xpu pulls the SYCL/MKL runtime chain as real dependencies on
+#          Windows (intel-sycl-rt, onemkl-sycl-*, mkl, tbb, tcmlib, umf,
+#          intel-pti, pytorch-triton-xpu ...). Those are pinned here too.
+#          AMD has no ROCm wheels for Windows: use --backend cpu there.
+#
+# Hashes verified against download.pytorch.org on 2026-12-20. Each entry lists
+# the wheel hash; uv accepts the index-provided hash alongside it.
+
+torch==2.9.0+cpu \
+    --hash=sha256:e438061b87ec7dd6018fca9f975219889aa0a3f6cdc3ea10dd0ae2bc7f1c47ce \
+    --hash=sha256:9ca8f82124d18f5be0fa8d6cc6acb7ccc92e02a08a6ad4fc3541c97cd91c1dc7
+torchvision==0.24.0+cpu \
+    --hash=sha256:6ec2ebf962e7dca034e06a6eb07dafe388b16e7b01168f1c10b0c299e95946d5 \
+    --hash=sha256:9ca8f82124d18f5be0fa8d6cc6acb7ccc92e02a08a6ad4fc3541c97cd91c1dc7

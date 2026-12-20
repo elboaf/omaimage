@@ -1,0 +1,8 @@
+# CUDA 13 runtime for SAM 3 on Windows. The +cu130 wheels bundle the CUDA
+# runtime DLLs; unlike Linux there are no separate nvidia-* package deps.
+# Requires an NVIDIA driver with CUDA 13 support.
+
+torch==2.9.0+cu130 \
+    --hash=sha256:b9979a7c0a1c9544a857fc2390ebc89938f116eaaf6a359a0d46597402ca51da
+torchvision==0.24.0+cu130 \
+    --hash=sha256:1c1b3aeb3d3a47d8128e75623b5bb719bffe78c50e5ac6256d72bd6771e3b2fe

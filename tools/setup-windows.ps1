@@ -114,6 +114,22 @@ if (-not $SkipRuntime) {
     Write-Host '   ONNX Runtime ready.'
 }
 
+# ---- 5. uv (the SAM 3 installer builds its private runtime with uv) --------
+if (-not $SkipRuntime) {
+    if (Get-Command uv -ErrorAction SilentlyContinue) {
+        Write-Host "== uv already on PATH"
+    } else {
+        Write-Host '== Installing uv (SAM 3 private runtime)'
+        powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+        # The installer drops uv into %USERPROFILE%\.local\bin; make it visible
+        # to the current session so install-sam3 finds it right away.
+        $env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"
+    }
+    if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+        Write-Warning 'uv is not on PATH yet. Open a new terminal, or install it with: powershell -c "irm https://astral.sh/uv/install.ps1 | iex"'
+    }
+}
+
 Write-Host ''
 Write-Host 'Setup complete. Build with:'
 Write-Host '  powershell -ExecutionPolicy Bypass -File tools\win\build.ps1'

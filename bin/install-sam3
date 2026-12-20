@@ -2,10 +2,6 @@
 """Install the optional SAM 3 runtime separately from the native editor."""
 import argparse
 import hashlib
-if sys.platform.startswith("win32"):
-    import msvcrt
-else:
-    import fcntl
 import http.client
 import json
 import os
@@ -16,6 +12,11 @@ import subprocess
 import sys
 import tempfile
 
+if sys.platform.startswith("win32"):
+    import msvcrt
+else:
+    import fcntl
+
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "share/omaimage/sam3"
 if not FILES.is_dir():
@@ -24,6 +25,7 @@ if not FILES.is_dir():
 else:
     LOCKS = FILES
 BACKENDS = {"nvidia": "cu130", "amd": "rocm6.4", "intel": "xpu", "cpu": "cpu"}
+BACKENDS_WIN = {"nvidia": "nvidia", "intel": "intel", "cpu": "cpu"}
 MANIFEST = FILES / "sam3.json"
 if sys.platform.startswith("win32"):
     DATA = Path(os.environ.get("LOCALAPPDATA", ""))
@@ -46,7 +48,10 @@ def report(message):
 
 
 def token_file():
-    cache = Path(os.getenv("LOCALAPPDATA") if sys.platform.startswith("win32") else None or os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache")
+    if sys.platform.startswith("win32"):
+        cache = Path(os.getenv("LOCALAPPDATA") or Path.home() / "AppData/Local")
+    else:
+        cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache")
     home = Path(os.getenv("HF_HOME") or cache / "huggingface")
     return Path(os.getenv("HF_TOKEN_PATH") or home / "token").expanduser()
 
@@ -92,16 +97,20 @@ def confirm_access(provided):
     raise SetupError("huggingface.co could not confirm access. Try again later.")
 
 
+def venv_python(folder):
+    """The interpreter inside a SAM 3 venv (Layout differs per platform)."""
+    return folder / ("venv/Scripts/python.exe" if sys.platform.startswith("win32") else "venv/bin/python")
+
+
 def inventory(target, backend):
     state = "missing"
     if target.exists() or target.is_symlink():
         state = "incomplete"
         manifest = target / "sam3.json"
         weights = target / "weights"
-        if (not target.is_symlink() and not target.stat().st_mode & 0o002
-                and not weights.is_symlink() and manifest.is_file()
+        if (not target.is_symlink() and not weights.is_symlink() and manifest.is_file()
                 and manifest.read_bytes() == MANIFEST.read_bytes()
-                and os.access(target / "venv/bin/python", os.X_OK)):
+                and venv_python(target).is_file()):
             expected = json.loads(MANIFEST.read_text())["files"]
             if all(not (weights / name).is_symlink() and (weights / name).is_file()
                    and (weights / name).stat().st_size == spec["bytes"] for name, spec in expected.items()):
@@ -143,6 +152,23 @@ def amd_supported(minor, topology=Path("/sys/class/kfd/kfd/topology/nodes")):
 
 
 def default_backend():
+    if sys.platform.startswith("win32"):
+        # No ROCm wheels exist for Windows. Ask the adapter itself: a display
+        # adapter from NVIDIA (VEN_10DE) gets the CUDA runtime, one from Intel
+        # (VEN_8086) the XPU runtime, anything else runs on the CPU.
+        try:
+            import subprocess
+            out = subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "Get-CimInstance Win32_VideoController | ForEach-Object { $_.PNPDeviceID }"],
+                capture_output=True, text=True, timeout=30).stdout
+            if "PCI\\VEN_10DE" in out:
+                return "nvidia"
+            if "PCI\\VEN_8086" in out:
+                return "intel"
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return "cpu"
     if Path("/dev/nvidiactl").exists():
         return "nvidia"
     # Prefer a discrete card over a display-only integrated adapter.
@@ -163,16 +189,16 @@ def default_backend():
 
 
 def check(folder):
-    if (folder.is_symlink() or not folder.is_dir() or folder.stat().st_mode & 0o002
-            or not (folder / "sam3.json").is_file()
+    if (folder.is_symlink() or not folder.is_dir() or not (folder / "sam3.json").is_file()
             or (folder / "sam3.json").read_bytes() != MANIFEST.read_bytes()):
         raise SetupError("Missing or incompatible SAM 3 installation. Check your model folder.")
-    python = folder / "venv/bin/python"
+    python = venv_python(folder)
     if not python.is_file():
         raise SetupError("The SAM 3 runtime is missing. Check your model folder.")
     environment = {k: v for k, v in os.environ.items()
                    if k in ("HOME", "PATH", "LANG", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES",
-                            "ROCR_VISIBLE_DEVICES", "ZE_AFFINITY_MASK", "XDG_CACHE_HOME", "OMA_GPU_BACKEND")}
+                            "ROCR_VISIBLE_DEVICES", "ZE_AFFINITY_MASK", "XDG_CACHE_HOME",
+                            "LOCALAPPDATA", "TEMP", "OMA_GPU_BACKEND")}
     report("Verifying the SAM 3 files and model offline…")
     result = run([python, "-I", "-B", FILES / "sam3.py", folder / "weights", "--check"],
                  "SAM 3 verification failed. Check the runtime, model files and available memory.", env=environment)
@@ -194,7 +220,7 @@ def validate_files(source, manifest):
 
 def populate(stage, source, token):
     manifest = json.loads(MANIFEST.read_text())
-    python = stage / "venv/bin/python"
+    python = venv_python(stage)
     weights = stage / "weights"
     weights.mkdir()
     if source is None:
@@ -244,6 +270,9 @@ def main():
         parser.error("--token-stdin requires --download")
     target = args.output.absolute()
     backend = args.backend
+    if sys.platform.startswith("win32") and backend not in ("auto", "cpu"):
+        # No ROCm wheels exist for Windows; the CPU runtime covers AMD cards.
+        raise SetupError("AMD graphics have no SAM 3 runtime on Windows. Choose the CPU backend.")
     if backend == "auto":
         backend = "cpu" if os.getenv("OMA_GPU_BACKEND", "").lower() == "cpu" else default_backend()
     if args.inspect:
@@ -278,6 +307,7 @@ def main():
 
 
 def install(target, source, backend, token):
+    windows = sys.platform.startswith("win32")
     with tempfile.TemporaryDirectory(prefix=".sam3-", dir=target.parent) as temp:
         stage = Path(temp) / "runtime"
         stage.mkdir()
@@ -285,10 +315,27 @@ def install(target, source, backend, token):
         run(["uv", "venv", "--no-config", "--no-project", "--relocatable", "--python", "3.12", stage / "venv"],
             "Could not prepare Python 3.12. Check your connection and available disk space.")
         report(f"Installing the {RUNTIME_LABELS[backend]} runtime. This can take several minutes…")
-        run(["uv", "pip", "install", "--no-config", "--python", stage / ("venv/Scripts/python.exe" if sys.platform.startswith("win32") else "venv/bin/python"),
-             "--torch-backend", BACKENDS[backend], "--only-binary=:all:", "--require-hashes", "--strict",
-             "-r", LOCKS / "sam3-requirements.txt", "-r", LOCKS / f"sam3-{backend}.txt"],
-            "Could not install the model runtime. Check your connection and available disk space, then try again.")
+        # On Windows the +cpu/+cu130/+xpu wheels and their dependency chain
+        # live on the PyTorch index, not PyPI: point uv at the matching index
+        # and pin with the Windows lock (no --torch-backend; the locks carry
+        # the local version suffixes and exact hashes themselves).
+        if windows:
+            variant = BACKENDS_WIN[backend]
+            command = ["uv", "pip", "install", "--no-config", "--python", venv_python(stage),
+                       "--only-binary=:all:", "--require-hashes", "--strict",
+                       # The PyTorch index carries the +variant wheels; PyPI
+                       # carries the plain dependencies. Both are pinned with
+                       # exact hashes, so consider both indexes per package.
+                       "--index-strategy", "unsafe-best-match",
+                       "--index-url", "https://download.pytorch.org/whl/" + variant,
+                       "--extra-index-url", "https://pypi.org/simple",
+                       "-r", LOCKS / "sam3-requirements.txt",
+                       "-r", LOCKS / f"sam3-{variant}-win.txt"]
+        else:
+            command = ["uv", "pip", "install", "--no-config", "--python", venv_python(stage),
+                       "--torch-backend", BACKENDS[backend], "--only-binary=:all:", "--require-hashes", "--strict",
+                       "-r", LOCKS / "sam3-requirements.txt", "-r", LOCKS / f"sam3-{backend}.txt"]
+        run(command, "Could not install the model runtime. Check your connection and available disk space, then try again.")
         populate(stage, source, token)
         # Keep any download metadata out of the runtime.
         if (stage / "download").is_dir():

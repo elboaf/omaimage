@@ -126,8 +126,18 @@ pro file gains `win32:` blocks for library names, no rpath, no
    unreachable servers, local-only mode), the app builds and launches with the
    new Preferences section. A live generation run needs a reachable sd.cpp
    server — bring-up left to the user's server address.
-4. **M4 — packaging**: `windeployqt` bundle + installer; SAM 3 bring-up
-   (`venv/Scripts/python.exe`, Windows torch pins).
+4. **M4 — packaging**: `windeployqt` bundle + installer; SAM 3 bring-up.
+   The installer (`bin/install-sam3`) is Windows-aware: `venv/Scripts/python.exe`
+   layout, `LOCALAPPDATA` model directory, WMI-based backend detection
+   (NVIDIA → `+cu130`, Intel → `+xpu`, otherwise CPU — no ROCm wheels exist
+   for Windows). The Windows runtime locks are `tools/sam3-{cpu,nvidia,intel}-win.txt`
+   (torch/torchvision 2.9.0/0.24.0 variant wheels from the PyTorch index plus,
+   for XPU, the SYCL/MKL dependency chain), installed with uv against
+   `download.pytorch.org/whl/<variant>` + PyPI under `--require-hashes`.
+   `colorama` was added to the shared lock (tqdm/typer pull it on Windows).
+   `tools/setup-windows.ps1` installs uv. Resolution verified with
+   `uv pip install --dry-run` for all three backends; a live download and
+   `--check` run still need the gated facebook/sam3 token.
 
 ## Known quirks / deferred
 
